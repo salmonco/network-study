@@ -138,7 +138,7 @@ export const createServer = () => {
         let parsedRequestTarget = requestTarget;
         if (requestTarget !== undefined && isAbsoluteForm(requestTarget)) {
           const { authority, rest } = splitAbsoluteForm(requestTarget);
-          if (authority === "") {
+          if (authority === "" || !isValidHost(authority)) {
             socket.write(`HTTP/1.1 400 Bad Request\r\n\r\n`);
             socket.end();
             return;
