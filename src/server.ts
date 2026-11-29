@@ -73,6 +73,24 @@ const hostPattern = /^(?:[A-Za-z0-9\-._~!$&'()*+,;=]|%[0-9A-Fa-f]{2})*(?::\d*)?$
 
 const isValidHost = (s: string) => hostPattern.test(s);
 
+type HeaderField = { name: string; value: string };
+
+/**
+ * 헤더 줄을 첫 콜론에서 이름과 값으로 나눈다. 콜론이 없으면 undefined를 돌려준다.
+ * 이름은 대소문자를 구분하지 않으므로 대문자로 맞추고, 값 앞뒤 공백은 값에 포함하지 않는다.
+ * @see https://www.rfc-editor.org/rfc/rfc9112#section-5
+ */
+const parseHeaderLine = (line: string): HeaderField | undefined => {
+  const colonIndex = line.indexOf(":");
+  if (colonIndex === -1) {
+    return undefined;
+  }
+  return {
+    name: line.slice(0, colonIndex).toUpperCase(),
+    value: line.slice(colonIndex + 1).trim(),
+  };
+};
+
 export const createServer = () => {
   return net.createServer((socket) => {
     const chunks: Buffer[] = [];
@@ -89,30 +107,20 @@ export const createServer = () => {
           return;
         }
         const [method, requestTarget, httpVersion] = tokens;
-        const headerList = additionalRequestArr.map((v) => {
-          const colonIndex = v.indexOf(":");
-          const name = v.slice(0, colonIndex);
-          const value = colonIndex === -1 ? undefined : v.slice(colonIndex + 1).trim();
-          const upperCaseName = name?.toUpperCase();
-          return [upperCaseName, value];
-        });
-        const headerNames = headerList.map((v) => v[0]);
-        const hostFieldLength = headerNames.filter((v) => v === "HOST").length;
-        if (httpVersion !== "HTTP/1.0" && (hostFieldLength == 0 || hostFieldLength >= 2)) {
+        const headerList = additionalRequestArr.map(parseHeaderLine);
+        const hosts = headerList.flatMap((v) => (v?.name === "HOST" ? [v.value] : []));
+        if (httpVersion !== "HTTP/1.0" && hosts.length !== 1) {
           socket.write("HTTP/1.1 400 Bad Request\r\n\r\n");
           socket.end();
           return;
         }
-        const host = headerList.find((v) => v[0] === "HOST")?.[1] ?? "";
-        if (hostFieldLength !== 0 && !isValidHost(host)) {
+        const [host] = hosts;
+        if (host !== undefined && !isValidHost(host)) {
           socket.write("HTTP/1.1 400 Bad Request\r\n\r\n");
           socket.end();
           return;
         }
-        if (
-          headerList.filter((v) => v[0] === undefined || v[1] === undefined).length >= 1 ||
-          headerNames.filter((v) => v !== undefined && !isToken(v)).length >= 1
-        ) {
+        if (headerList.some((v) => v === undefined || !isToken(v.name))) {
           socket.write("HTTP/1.1 400 Bad Request\r\n\r\n");
           socket.end();
           return;
