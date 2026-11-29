@@ -63,6 +63,16 @@ const splitAbsoluteForm = (absoluteForm: string) => {
  */
 const toOriginForm = (rest: string) => (rest.startsWith("/") ? rest : "/" + rest);
 
+/**
+ * Host = uri-host [ ":" port ]
+ * uri-host 중 reg-name 형태만 검사한다. (IP-literal은 미지원)
+ * @see https://www.rfc-editor.org/rfc/rfc9110#section-7.2
+ * @see https://www.rfc-editor.org/rfc/rfc3986#section-3.2.2
+ */
+const hostPattern = /^(?:[A-Za-z0-9\-._~!$&'()*+,;=]|%[0-9A-Fa-f]{2})*(?::\d*)?$/;
+
+const isValidHost = (s: string) => hostPattern.test(s);
+
 export const createServer = () => {
   return net.createServer((socket) => {
     const chunks: Buffer[] = [];
@@ -80,13 +90,21 @@ export const createServer = () => {
         }
         const [method, requestTarget, httpVersion] = tokens;
         const headerList = additionalRequestArr.map((v) => {
-          const [name, value] = v.split(":");
+          const colonIndex = v.indexOf(":");
+          const name = v.slice(0, colonIndex);
+          const value = colonIndex === -1 ? undefined : v.slice(colonIndex + 1).trim();
           const upperCaseName = name?.toUpperCase();
           return [upperCaseName, value];
         });
         const headerNames = headerList.map((v) => v[0]);
         const hostFieldLength = headerNames.filter((v) => v === "HOST").length;
         if (httpVersion !== "HTTP/1.0" && (hostFieldLength == 0 || hostFieldLength >= 2)) {
+          socket.write("HTTP/1.1 400 Bad Request\r\n\r\n");
+          socket.end();
+          return;
+        }
+        const host = headerList.find((v) => v[0] === "HOST")?.[1] ?? "";
+        if (hostFieldLength !== 0 && !isValidHost(host)) {
           socket.write("HTTP/1.1 400 Bad Request\r\n\r\n");
           socket.end();
           return;
