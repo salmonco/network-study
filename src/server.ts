@@ -115,7 +115,7 @@ export const createServer = () => {
           return;
         }
         const [host] = hosts;
-        if (host !== undefined && !isValidHost(host)) {
+        if ((host !== undefined && !isValidHost(host)) || host?.split(":")[0] === "") {
           socket.write("HTTP/1.1 400 Bad Request\r\n\r\n");
           socket.end();
           return;
