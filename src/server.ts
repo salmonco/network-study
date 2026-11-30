@@ -124,7 +124,10 @@ export const createServer = () => {
       if (Buffer.concat(chunks).includes("\r\n\r\n")) {
         const message = Buffer.concat(chunks).toString();
         const requestHeader = message.split("\r\n\r\n")[0] ?? "";
-        const [requestLine, ...additionalRequestArr] = requestHeader.split("\r\n");
+        const parsedRequestHeader = requestHeader.startsWith("\r\n")
+          ? requestHeader.slice(requestHeader.indexOf("\r\n") + "\r\n".length)
+          : requestHeader;
+        const [requestLine, ...additionalRequestArr] = parsedRequestHeader.split("\r\n");
         const tokens = (requestLine ?? "").split(" ");
         if (tokens.length !== 3) {
           socket.write("HTTP/1.1 400 Bad Request\r\n\r\n");
