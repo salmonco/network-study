@@ -71,7 +71,32 @@ const toOriginForm = (rest: string) => (rest.startsWith("/") ? rest : "/" + rest
  */
 const authorityPattern = /^(?:[A-Za-z0-9\-._~!$&'()*+,;=]|%[0-9A-Fa-f]{2})*(?::\d*)?$/;
 
-const isValidAuthority = (s: string) => authorityPattern.test(s);
+const hasAuthoritySyntax = (s: string) => authorityPattern.test(s);
+
+/**
+ * "host[:port]"을 첫 콜론에서 나눈다. 콜론이 없으면 port는 undefined다.
+ */
+const splitHostPort = (s: string) => {
+  const colonIndex = s.indexOf(":");
+  if (colonIndex === -1) {
+    return { host: s, port: undefined };
+  }
+  return { host: s.slice(0, colonIndex), port: s.slice(colonIndex + 1) };
+};
+
+/**
+ * http URI의 authority는 host가 비면 안 된다.
+ * @see https://www.rfc-editor.org/rfc/rfc9110#section-4.2.1
+ */
+const isValidUriAuthority = (s: string) => hasAuthoritySyntax(s) && splitHostPort(s).host !== "";
+
+/**
+ * Host 필드는 값 전체가 비어도 된다. 이때 서버는 기본 이름으로 대상 URI의 authority를 채운다.
+ * 값이 있으면 그대로 대상 URI의 authority가 되므로 URI authority 규칙을 따른다.
+ * @see https://www.rfc-editor.org/rfc/rfc9112#section-3.2
+ * @see https://www.rfc-editor.org/rfc/rfc9112#section-3.3
+ */
+const isValidHostFieldValue = (s: string) => s === "" || isValidUriAuthority(s);
 
 type HeaderField = { name: string; value: string };
 
@@ -108,25 +133,17 @@ export const createServer = () => {
         }
         const [method, requestTarget, httpVersion] = tokens;
         const headerList = additionalRequestArr.map(parseHeaderLine);
-        const authorities = headerList.flatMap((v) => (v?.name === "HOST" ? [v.value] : []));
-        if (httpVersion !== "HTTP/1.0" && authorities.length !== 1) {
+        const hostFieldValues = headerList.flatMap((v) => (v?.name === "HOST" ? [v.value] : []));
+        if (httpVersion !== "HTTP/1.0" && hostFieldValues.length !== 1) {
           socket.write("HTTP/1.1 400 Bad Request\r\n\r\n");
           socket.end();
           return;
         }
-        const [authority] = authorities;
-        if (authority !== undefined && !isValidAuthority(authority)) {
+        const [hostFieldValue] = hostFieldValues;
+        if (hostFieldValue !== undefined && !isValidHostFieldValue(hostFieldValue)) {
           socket.write("HTTP/1.1 400 Bad Request\r\n\r\n");
           socket.end();
           return;
-        }
-        if (authority !== undefined) {
-          const [host, port] = authority.split(":");
-          if (host === "" && port !== undefined) {
-            socket.write("HTTP/1.1 400 Bad Request\r\n\r\n");
-            socket.end();
-            return;
-          }
         }
         if (headerList.some((v) => v === undefined || !isToken(v.name))) {
           socket.write("HTTP/1.1 400 Bad Request\r\n\r\n");
@@ -146,7 +163,7 @@ export const createServer = () => {
         let parsedRequestTarget = requestTarget;
         if (requestTarget !== undefined && isAbsoluteForm(requestTarget)) {
           const { authority, rest } = splitAbsoluteForm(requestTarget);
-          if (!isValidAuthority(authority) || authority.split(":")[0] === "") {
+          if (!isValidUriAuthority(authority)) {
             socket.write(`HTTP/1.1 400 Bad Request\r\n\r\n`);
             socket.end();
             return;
