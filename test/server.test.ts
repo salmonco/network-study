@@ -464,4 +464,15 @@ describe("HTTP Server", () => {
       expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
     },
   );
+
+  it.each([
+    "GET /hello HTTP/1.1\r\nHost:\r\n\r\n",
+    "GET /hello HTTP/1.1\r\nHost: \r\n\r\n",
+    "GET http://localhost/hello HTTP/1.1\r\nHost:\r\n\r\n",
+  ])("Host 헤더 값이 비어 있는 %j 요청은 200으로 응답한다", async (request) => {
+    await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+    const { port } = server?.address() as AddressInfo;
+    const response = await sendRaw(port, request);
+    expect(response).toBe("HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello");
+  });
 });

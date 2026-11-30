@@ -69,11 +69,9 @@ const toOriginForm = (rest: string) => (rest.startsWith("/") ? rest : "/" + rest
  * @see https://www.rfc-editor.org/rfc/rfc9110#section-7.2
  * @see https://www.rfc-editor.org/rfc/rfc3986#section-3.2.2
  */
-const hostPattern = /^(?:[A-Za-z0-9\-._~!$&'()*+,;=]|%[0-9A-Fa-f]{2})*(?::\d*)?$/;
+const authorityPattern = /^(?:[A-Za-z0-9\-._~!$&'()*+,;=]|%[0-9A-Fa-f]{2})*(?::\d*)?$/;
 
-const isValidHost = (s: string) => hostPattern.test(s);
-
-const isEmptyHost = (s: string) => s.split(":")[0] === "";
+const isValidAuthority = (s: string) => authorityPattern.test(s);
 
 type HeaderField = { name: string; value: string };
 
@@ -110,17 +108,25 @@ export const createServer = () => {
         }
         const [method, requestTarget, httpVersion] = tokens;
         const headerList = additionalRequestArr.map(parseHeaderLine);
-        const hosts = headerList.flatMap((v) => (v?.name === "HOST" ? [v.value] : []));
-        if (httpVersion !== "HTTP/1.0" && hosts.length !== 1) {
+        const authorities = headerList.flatMap((v) => (v?.name === "HOST" ? [v.value] : []));
+        if (httpVersion !== "HTTP/1.0" && authorities.length !== 1) {
           socket.write("HTTP/1.1 400 Bad Request\r\n\r\n");
           socket.end();
           return;
         }
-        const [host] = hosts;
-        if (host !== undefined && (!isValidHost(host) || isEmptyHost(host))) {
+        const [authority] = authorities;
+        if (authority !== undefined && !isValidAuthority(authority)) {
           socket.write("HTTP/1.1 400 Bad Request\r\n\r\n");
           socket.end();
           return;
+        }
+        if (authority !== undefined) {
+          const [host, port] = authority.split(":");
+          if (host === "" && port !== undefined) {
+            socket.write("HTTP/1.1 400 Bad Request\r\n\r\n");
+            socket.end();
+            return;
+          }
         }
         if (headerList.some((v) => v === undefined || !isToken(v.name))) {
           socket.write("HTTP/1.1 400 Bad Request\r\n\r\n");
@@ -140,7 +146,7 @@ export const createServer = () => {
         let parsedRequestTarget = requestTarget;
         if (requestTarget !== undefined && isAbsoluteForm(requestTarget)) {
           const { authority, rest } = splitAbsoluteForm(requestTarget);
-          if (!isValidHost(authority) || isEmptyHost(authority)) {
+          if (!isValidAuthority(authority) || authority.split(":")[0] === "") {
             socket.write(`HTTP/1.1 400 Bad Request\r\n\r\n`);
             socket.end();
             return;
