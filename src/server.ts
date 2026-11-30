@@ -73,6 +73,8 @@ const hostPattern = /^(?:[A-Za-z0-9\-._~!$&'()*+,;=]|%[0-9A-Fa-f]{2})*(?::\d*)?$
 
 const isValidHost = (s: string) => hostPattern.test(s);
 
+const isEmptyHost = (s: string) => s.split(":")[0] === "";
+
 type HeaderField = { name: string; value: string };
 
 /**
@@ -115,7 +117,7 @@ export const createServer = () => {
           return;
         }
         const [host] = hosts;
-        if ((host !== undefined && !isValidHost(host)) || host?.split(":")[0] === "") {
+        if (host !== undefined && (!isValidHost(host) || isEmptyHost(host))) {
           socket.write("HTTP/1.1 400 Bad Request\r\n\r\n");
           socket.end();
           return;
@@ -138,7 +140,7 @@ export const createServer = () => {
         let parsedRequestTarget = requestTarget;
         if (requestTarget !== undefined && isAbsoluteForm(requestTarget)) {
           const { authority, rest } = splitAbsoluteForm(requestTarget);
-          if (authority === "" || !isValidHost(authority) || authority.split(":")[0] === "") {
+          if (!isValidHost(authority) || isEmptyHost(authority)) {
             socket.write(`HTTP/1.1 400 Bad Request\r\n\r\n`);
             socket.end();
             return;
