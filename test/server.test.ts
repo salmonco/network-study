@@ -519,4 +519,17 @@ describe("HTTP Server", () => {
       expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
     },
   );
+
+  it.each(["X-Foo: a\nb", "X-Foo: a\nHost: evil", "X-Foo: \nb"])(
+    "헤더 값에 bare LF가 있는 %j 헤더가 있으면 400 Bad Request로 응답한다",
+    async (header) => {
+      await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+      const { port } = server?.address() as AddressInfo;
+      const response = await sendRaw(
+        port,
+        `GET /hello HTTP/1.1\r\nHost: localhost\r\n${header}\r\n\r\n`,
+      );
+      expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+    },
+  );
 });

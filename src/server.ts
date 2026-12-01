@@ -151,7 +151,8 @@ export const createServer = () => {
         if (
           headerList.some((v) => v === undefined || !isToken(v.name)) ||
           headerList.some((v) => v?.value.includes("\x00")) ||
-          headerList.some((v) => v?.value.includes("\r"))
+          headerList.some((v) => v?.value.includes("\r")) ||
+          headerList.some((v) => v?.value.includes("\n"))
         ) {
           socket.write("HTTP/1.1 400 Bad Request\r\n\r\n");
           socket.end();
