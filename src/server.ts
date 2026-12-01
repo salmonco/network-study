@@ -112,7 +112,7 @@ const parseHeaderLine = (line: string): HeaderField | undefined => {
   }
   return {
     name: line.slice(0, colonIndex).toUpperCase(),
-    value: line.slice(colonIndex + 1).trim(),
+    value: line.slice(colonIndex + 1).replace(/^[ \t]+|[ \t]+$/g, ""),
   };
 };
 
@@ -150,7 +150,8 @@ export const createServer = () => {
         }
         if (
           headerList.some((v) => v === undefined || !isToken(v.name)) ||
-          headerList.some((v) => v?.value.includes("\x00"))
+          headerList.some((v) => v?.value.includes("\x00")) ||
+          headerList.some((v) => v?.value.includes("\r"))
         ) {
           socket.write("HTTP/1.1 400 Bad Request\r\n\r\n");
           socket.end();
