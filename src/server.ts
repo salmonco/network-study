@@ -222,7 +222,7 @@ export const createServer = () => {
           v?.name === "CONTENT-LENGTH" ? [v.value] : [],
         );
         if (
-          method === "GET" &&
+          (method === "GET" || method === "HEAD") &&
           (contentLengthFieldValues.length > 1 ||
             contentLengthFieldValues.some((v) => !/^\d+$/.test(v)) ||
             (contentLengthFieldValues.length === 1 && Number(contentLengthFieldValues[0]) !== 0))
