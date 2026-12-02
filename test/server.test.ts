@@ -589,4 +589,31 @@ describe("HTTP Server", () => {
       expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
     },
   );
+
+  it.each([
+    "Content-Length: abc",
+    "Content-Length: -1",
+    "Content-Length: 1.5",
+    "Content-Length:",
+    "Content-Length: 1, 2",
+    "Content-Length: 1\r\nContent-Length: 2",
+  ])("Content-Length가 잘못된 %j 요청은 400 Bad Request로 응답한다", async (header) => {
+    await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+    const { port } = server?.address() as AddressInfo;
+    const response = await sendRaw(
+      port,
+      `GET /hello HTTP/1.1\r\nHost: localhost\r\n${header}\r\n\r\n`,
+    );
+    expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+  });
+
+  it("Content-Length가 0이면 200으로 응답한다", async () => {
+    await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+    const { port } = server?.address() as AddressInfo;
+    const response = await sendRaw(
+      port,
+      "GET /hello HTTP/1.1\r\nHost: localhost\r\nContent-Length: 0\r\n\r\n",
+    );
+    expect(response).toBe("HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello");
+  });
 });
