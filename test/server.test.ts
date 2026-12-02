@@ -579,4 +579,14 @@ describe("HTTP Server", () => {
     expect(snapshots[0]).toBe("");
     expect(response).toBe("HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello");
   });
+
+  it.each(["/hel\x01lo", "/hello\x7f", "/hello?x=\x1f"])(
+    "요청 대상에 제어 문자가 있는 %j 요청은 400 Bad Request로 응답한다",
+    async (target) => {
+      await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+      const { port } = server?.address() as AddressInfo;
+      const response = await sendRaw(port, `GET ${target} HTTP/1.1\r\nHost: localhost\r\n\r\n`);
+      expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+    },
+  );
 });
