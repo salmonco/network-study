@@ -558,4 +558,14 @@ describe("HTTP Server", () => {
       expect(response).toBe("HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello");
     },
   );
+
+  it.each([
+    "\r\n\r\nGET /hello HTTP/1.1\r\nHost: localhost\r\n\r\n",
+    "\r\n\r\n\r\nGET /hello HTTP/1.1\r\nHost: localhost\r\n\r\n",
+  ])("요청줄 앞에 빈 줄이 여러 개 있는 %j 요청도 무시하고 200으로 응답한다", async (request) => {
+    await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+    const { port } = server?.address() as AddressInfo;
+    const response = await sendRaw(port, request);
+    expect(response).toBe("HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello");
+  });
 });
