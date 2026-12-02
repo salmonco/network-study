@@ -122,7 +122,12 @@ export const createServer = () => {
     socket.on("data", (chunk) => {
       chunks.push(chunk);
       if (Buffer.concat(chunks).includes("\r\n\r\n")) {
-        const message = Buffer.concat(chunks).toString().trim();
+        const message = Buffer.concat(chunks)
+          .toString()
+          .replace(/^(\r\n)+/, "");
+        if (!message.includes("\r\n\r\n")) {
+          return;
+        }
         const requestHeader = message.split("\r\n\r\n")[0] ?? "";
         const [requestLine, ...additionalRequestArr] = requestHeader.split("\r\n");
         const tokens = (requestLine ?? "").split(" ");

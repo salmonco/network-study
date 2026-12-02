@@ -568,4 +568,15 @@ describe("HTTP Server", () => {
     const response = await sendRaw(port, request);
     expect(response).toBe("HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello");
   });
+
+  it("요청줄 앞의 빈 줄들이 별도 조각으로 먼저 와도 기다렸다가 200으로 응답한다", async () => {
+    await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+    const { port } = server?.address() as AddressInfo;
+    const { snapshots, response } = await sendChunks(port, [
+      "\r\n\r\n",
+      "GET /hello HTTP/1.1\r\nHost: localhost\r\n\r\n",
+    ]);
+    expect(snapshots[0]).toBe("");
+    expect(response).toBe("HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello");
+  });
 });
