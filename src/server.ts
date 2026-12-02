@@ -162,6 +162,17 @@ export const createServer = () => {
           socket.end();
           return;
         }
+        const contentLengthFieldValues = headerList.flatMap((v) =>
+          v?.name === "CONTENT-LENGTH" ? [v.value] : [],
+        );
+        if (
+          contentLengthFieldValues.length > 1 ||
+          contentLengthFieldValues.some((v) => !/^\d+$/.test(v))
+        ) {
+          socket.write(`HTTP/1.1 400 Bad Request\r\n\r\n`);
+          socket.end();
+          return;
+        }
         if (httpVersion === undefined || !/^HTTP\/\d\.\d$/.test(httpVersion)) {
           socket.write("HTTP/1.1 400 Bad Request\r\n\r\n");
           socket.end();
@@ -185,19 +196,6 @@ export const createServer = () => {
         if (
           parsedRequestTarget !== undefined &&
           (parsedRequestTarget.includes("#") || controlCharPattern.test(parsedRequestTarget))
-        ) {
-          socket.write(`HTTP/1.1 400 Bad Request\r\n\r\n`);
-          socket.end();
-          return;
-        }
-        const contentLengthFieldValues = headerList.flatMap((v) =>
-          v?.name === "CONTENT-LENGTH" ? [v.value] : [],
-        );
-        if (
-          (method === "GET" || method === "HEAD") &&
-          (contentLengthFieldValues.length > 1 ||
-            contentLengthFieldValues.some((v) => !/^\d+$/.test(v)) ||
-            (contentLengthFieldValues.length === 1 && Number(contentLengthFieldValues[0]) !== 0))
         ) {
           socket.write(`HTTP/1.1 400 Bad Request\r\n\r\n`);
           socket.end();
