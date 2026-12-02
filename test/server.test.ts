@@ -663,4 +663,20 @@ describe("HTTP Server", () => {
     const expectedBody = method === "HEAD" ? "" : "hello";
     expect(response).toBe(`HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\n${expectedBody}`);
   });
+
+  it.each([
+    "Transfer-Encoding: chunked\r\nContent-Length: 5",
+    "Content-Length: 0\r\nTransfer-Encoding: chunked",
+  ])(
+    "Transfer-Encoding과 Content-Length가 함께 있는 %j 요청은 400 Bad Request로 응답한다",
+    async (headers) => {
+      await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+      const { port } = server?.address() as AddressInfo;
+      const response = await sendRaw(
+        port,
+        `GET /hello HTTP/1.1\r\nHost: localhost\r\n${headers}\r\n\r\n`,
+      );
+      expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+    },
+  );
 });

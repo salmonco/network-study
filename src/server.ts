@@ -165,7 +165,11 @@ export const createServer = () => {
         const contentLengthFieldValues = headerList.flatMap((v) =>
           v?.name === "CONTENT-LENGTH" ? [v.value] : [],
         );
+        const transferEncodingFieldValues = headerList.flatMap((v) =>
+          v?.name === "TRANSFER-ENCODING" ? [v.value] : [],
+        );
         if (
+          (contentLengthFieldValues.length > 0 && transferEncodingFieldValues.length > 0) ||
           contentLengthFieldValues.length > 1 ||
           contentLengthFieldValues.some((v) => !/^\d+$/.test(v))
         ) {
