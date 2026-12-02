@@ -259,4 +259,424 @@ describe("HTTP Server", () => {
     const response = await sendRaw(port, "GET /nope HTTP/1.1\r\n\r\n");
     expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
   });
+
+  it.each(["FOO", "get"])(
+    "모르는 메서드 %s로 요청하면 501 Not Implemented로 응답한다",
+    async (method) => {
+      await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+      const { port } = server?.address() as AddressInfo;
+      const response = await sendRaw(port, `${method} /hello HTTP/1.1\r\nHost: localhost\r\n\r\n`);
+      expect(response).toBe("HTTP/1.1 501 Not Implemented\r\n\r\n");
+    },
+  );
+
+  it.each(["G(T", "GE@T", "GET,"])(
+    "메서드 %j가 token이 아니면 400 Bad Request로 응답한다",
+    async (method) => {
+      await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+      const { port } = server?.address() as AddressInfo;
+      const response = await sendRaw(port, `${method} /hello HTTP/1.1\r\nHost: localhost\r\n\r\n`);
+      expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+    },
+  );
+
+  it.each(["GET hello", "HEAD hello", "POST hello", "FOO hello"])(
+    "요청줄 %j처럼 요청 대상이 /로 시작하지 않으면 400 Bad Request로 응답한다",
+    async (methodAndRequestTarget) => {
+      await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+      const { port } = server?.address() as AddressInfo;
+      const response = await sendRaw(
+        port,
+        `${methodAndRequestTarget} HTTP/1.1\r\nHost: localhost\r\n\r\n`,
+      );
+      expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+    },
+  );
+
+  it.each(["http://localhost/hello", "http://localhost/hello?x=1"])(
+    "요청 대상이 %s처럼 absolute-form이어도 경로에 맞는 본문을 응답한다",
+    async (requestTarget) => {
+      await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+      const { port } = server?.address() as AddressInfo;
+      const response = await sendRaw(
+        port,
+        `GET ${requestTarget} HTTP/1.1\r\nHost: localhost\r\n\r\n`,
+      );
+      expect(response).toBe("HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello");
+    },
+  );
+
+  it.each(["http://localhost/hello/extra", "http://localhost/hi-ko/x", "http://localhost/users/1"])(
+    "absolute-form 요청 대상 %s의 경로 전체를 보고 없는 경로면 404로 응답한다",
+    async (requestTarget) => {
+      await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+      const { port } = server?.address() as AddressInfo;
+      const response = await sendRaw(
+        port,
+        `GET ${requestTarget} HTTP/1.1\r\nHost: localhost\r\n\r\n`,
+      );
+      expect(response).toBe("HTTP/1.1 404 Not Found\r\n\r\n");
+    },
+  );
+
+  it.each(["http://localhost", "http://localhost?x=1"])(
+    "absolute-form 요청 대상 %s처럼 경로가 비어 있으면 /로 보고 200으로 응답한다",
+    async (requestTarget) => {
+      await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+      const { port } = server?.address() as AddressInfo;
+      const response = await sendRaw(
+        port,
+        `GET ${requestTarget} HTTP/1.1\r\nHost: localhost\r\n\r\n`,
+      );
+      expect(response).toBe("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n");
+    },
+  );
+
+  it.each(["http", "httpfoo/hello"])(
+    "요청 대상 %j처럼 scheme://가 없으면 400 Bad Request로 응답한다",
+    async (requestTarget) => {
+      await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+      const { port } = server?.address() as AddressInfo;
+      const response = await sendRaw(
+        port,
+        `GET ${requestTarget} HTTP/1.1\r\nHost: localhost\r\n\r\n`,
+      );
+      expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+    },
+  );
+
+  it.each(["httpfoo://localhost/hello", "httpx://localhost/hello"])(
+    "요청 대상 %j처럼 scheme이 http/https가 아니면 400 Bad Request로 응답한다",
+    async (requestTarget) => {
+      await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+      const { port } = server?.address() as AddressInfo;
+      const response = await sendRaw(
+        port,
+        `GET ${requestTarget} HTTP/1.1\r\nHost: localhost\r\n\r\n`,
+      );
+      expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+    },
+  );
+
+  it.each(["HTTP://localhost/hello", "Http://localhost/hello", "HTTPS://localhost/hello"])(
+    "요청 대상 %s처럼 scheme이 대문자여도 경로에 맞는 본문을 응답한다",
+    async (requestTarget) => {
+      await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+      const { port } = server?.address() as AddressInfo;
+      const response = await sendRaw(
+        port,
+        `GET ${requestTarget} HTTP/1.1\r\nHost: localhost\r\n\r\n`,
+      );
+      expect(response).toBe("HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello");
+    },
+  );
+
+  it.each(["http:///hello", "https:///hello", "http://"])(
+    "absolute-form 요청 대상 %j처럼 authority가 비어 있으면 400 Bad Request로 응답한다",
+    async (requestTarget) => {
+      await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+      const { port } = server?.address() as AddressInfo;
+      const response = await sendRaw(
+        port,
+        `GET ${requestTarget} HTTP/1.1\r\nHost: localhost\r\n\r\n`,
+      );
+      expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+    },
+  );
+
+  it.each(["http://localhost?next=/hello", "http://localhost?a=/hi-ko"])(
+    "absolute-form 요청 대상 %s처럼 query에 /가 있어도 경로는 비어 있으므로 /로 보고 200으로 응답한다",
+    async (requestTarget) => {
+      await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+      const { port } = server?.address() as AddressInfo;
+      const response = await sendRaw(
+        port,
+        `GET ${requestTarget} HTTP/1.1\r\nHost: localhost\r\n\r\n`,
+      );
+      expect(response).toBe("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n");
+    },
+  );
+
+  it.each([
+    "http://localhost/hello#frag",
+    "http://localhost#frag",
+    "http://localhost/hello?x=1#frag",
+  ])(
+    "absolute-form 요청 대상 %s처럼 fragment가 있으면 400 Bad Request로 응답한다",
+    async (requestTarget) => {
+      await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+      const { port } = server?.address() as AddressInfo;
+      const response = await sendRaw(
+        port,
+        `GET ${requestTarget} HTTP/1.1\r\nHost: localhost\r\n\r\n`,
+      );
+      expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+    },
+  );
+
+  it.each(["local host", "localhost/hello", "user@localhost", "localhost:abc"])(
+    "Host 헤더 값이 %s처럼 잘못된 형식이면 400 Bad Request로 응답한다",
+    async (host) => {
+      await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+      const { port } = server?.address() as AddressInfo;
+      const response = await sendRaw(port, `GET /hello HTTP/1.1\r\nHost: ${host}\r\n\r\n`);
+      expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+    },
+  );
+
+  it.each([
+    "http://user:pass@localhost/hello",
+    "http://user@localhost/hello",
+    "http://localhost:abc/hello",
+    "http://local%zzhost/hello",
+  ])(
+    "absolute-form 요청 대상 %s처럼 authority가 잘못된 형식이면 400 Bad Request로 응답한다",
+    async (requestTarget) => {
+      await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+      const { port } = server?.address() as AddressInfo;
+      const response = await sendRaw(
+        port,
+        `GET ${requestTarget} HTTP/1.1\r\nHost: localhost\r\n\r\n`,
+      );
+      expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+    },
+  );
+
+  it.each(["http://:80/hello", "http://:/hello", "http://:80"])(
+    "absolute-form 요청 대상 %s처럼 host 없이 포트만 있으면 400 Bad Request로 응답한다",
+    async (requestTarget) => {
+      await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+      const { port } = server?.address() as AddressInfo;
+      const response = await sendRaw(
+        port,
+        `GET ${requestTarget} HTTP/1.1\r\nHost: localhost\r\n\r\n`,
+      );
+      expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+    },
+  );
+
+  it.each([":80", ":"])(
+    "Host 헤더 값이 %j처럼 host 없이 포트만 있으면 400 Bad Request로 응답한다",
+    async (host) => {
+      await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+      const { port } = server?.address() as AddressInfo;
+      const response = await sendRaw(port, `GET /hello HTTP/1.1\r\nHost: ${host}\r\n\r\n`);
+      expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+    },
+  );
+
+  it.each([
+    "GET /hello HTTP/1.1\r\nHost:\r\n\r\n",
+    "GET /hello HTTP/1.1\r\nHost: \r\n\r\n",
+    "GET http://localhost/hello HTTP/1.1\r\nHost:\r\n\r\n",
+  ])("Host 헤더 값이 비어 있는 %j 요청은 200으로 응답한다", async (request) => {
+    await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+    const { port } = server?.address() as AddressInfo;
+    const response = await sendRaw(port, request);
+    expect(response).toBe("HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello");
+  });
+
+  it("요청줄 앞에 빈 줄이 하나 있어도 무시하고 200으로 응답한다", async () => {
+    await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+    const { port } = server?.address() as AddressInfo;
+    const response = await sendRaw(port, "\r\nGET /hello HTTP/1.1\r\nHost: localhost\r\n\r\n");
+    expect(response).toBe("HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello");
+  });
+
+  it.each(["X-Foo: a\x00b", "X-Foo: \x00"])(
+    "헤더 값에 NUL 문자가 있는 %j 헤더가 있으면 400 Bad Request로 응답한다",
+    async (header) => {
+      await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+      const { port } = server?.address() as AddressInfo;
+      const response = await sendRaw(
+        port,
+        `GET /hello HTTP/1.1\r\nHost: localhost\r\n${header}\r\n\r\n`,
+      );
+      expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+    },
+  );
+
+  it.each(["X-Foo: a\rb", "X-Foo: a\rb\rc"])(
+    "헤더 값에 bare CR이 있는 %j 헤더가 있으면 400 Bad Request로 응답한다",
+    async (header) => {
+      await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+      const { port } = server?.address() as AddressInfo;
+      const response = await sendRaw(
+        port,
+        `GET /hello HTTP/1.1\r\nHost: localhost\r\n${header}\r\n\r\n`,
+      );
+      expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+    },
+  );
+
+  it.each(["X-Foo: \rb", "Host: \rlocalhost"])(
+    "헤더 값 맨 앞에 bare CR이 있는 %j 헤더가 있으면 400 Bad Request로 응답한다",
+    async (header) => {
+      await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+      const { port } = server?.address() as AddressInfo;
+      const headers = header.startsWith("Host") ? header : `Host: localhost\r\n${header}`;
+      const response = await sendRaw(port, `GET /hello HTTP/1.1\r\n${headers}\r\n\r\n`);
+      expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+    },
+  );
+
+  it.each(["X-Foo: a\nb", "X-Foo: a\nHost: evil", "X-Foo: \nb"])(
+    "헤더 값에 bare LF가 있는 %j 헤더가 있으면 400 Bad Request로 응답한다",
+    async (header) => {
+      await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+      const { port } = server?.address() as AddressInfo;
+      const response = await sendRaw(
+        port,
+        `GET /hello HTTP/1.1\r\nHost: localhost\r\n${header}\r\n\r\n`,
+      );
+      expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+    },
+  );
+
+  it.each(["X-Foo: a\x01b", "X-Foo: a\x1fb", "X-Foo: a\x7fb"])(
+    "헤더 값에 제어 문자가 있는 %j 헤더가 있으면 400 Bad Request로 응답한다",
+    async (header) => {
+      await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+      const { port } = server?.address() as AddressInfo;
+      const response = await sendRaw(
+        port,
+        `GET /hello HTTP/1.1\r\nHost: localhost\r\n${header}\r\n\r\n`,
+      );
+      expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+    },
+  );
+
+  it.each(["X-Foo: a\tb", "X-Foo: 안녕"])(
+    "헤더 값에 %j처럼 허용된 문자만 있으면 200으로 응답한다",
+    async (header) => {
+      await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+      const { port } = server?.address() as AddressInfo;
+      const response = await sendRaw(
+        port,
+        `GET /hello HTTP/1.1\r\nHost: localhost\r\n${header}\r\n\r\n`,
+      );
+      expect(response).toBe("HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello");
+    },
+  );
+
+  it.each([
+    "\r\n\r\nGET /hello HTTP/1.1\r\nHost: localhost\r\n\r\n",
+    "\r\n\r\n\r\nGET /hello HTTP/1.1\r\nHost: localhost\r\n\r\n",
+  ])("요청줄 앞에 빈 줄이 여러 개 있는 %j 요청도 무시하고 200으로 응답한다", async (request) => {
+    await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+    const { port } = server?.address() as AddressInfo;
+    const response = await sendRaw(port, request);
+    expect(response).toBe("HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello");
+  });
+
+  it("요청줄 앞의 빈 줄들이 별도 조각으로 먼저 와도 기다렸다가 200으로 응답한다", async () => {
+    await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+    const { port } = server?.address() as AddressInfo;
+    const { snapshots, response } = await sendChunks(port, [
+      "\r\n\r\n",
+      "GET /hello HTTP/1.1\r\nHost: localhost\r\n\r\n",
+    ]);
+    expect(snapshots[0]).toBe("");
+    expect(response).toBe("HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello");
+  });
+
+  it.each(["/hel\x01lo", "/hello\x7f", "/hello?x=\x1f"])(
+    "요청 대상에 제어 문자가 있는 %j 요청은 400 Bad Request로 응답한다",
+    async (target) => {
+      await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+      const { port } = server?.address() as AddressInfo;
+      const response = await sendRaw(port, `GET ${target} HTTP/1.1\r\nHost: localhost\r\n\r\n`);
+      expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+    },
+  );
+
+  it.each([
+    "Content-Length: abc",
+    "Content-Length: -1",
+    "Content-Length: 1.5",
+    "Content-Length:",
+    "Content-Length: 1, 2",
+    "Content-Length: 1\r\nContent-Length: 2",
+  ])("Content-Length가 잘못된 %j 요청은 400 Bad Request로 응답한다", async (header) => {
+    await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+    const { port } = server?.address() as AddressInfo;
+    const response = await sendRaw(
+      port,
+      `GET /hello HTTP/1.1\r\nHost: localhost\r\n${header}\r\n\r\n`,
+    );
+    expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+  });
+
+  it("Content-Length가 0이면 200으로 응답한다", async () => {
+    await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+    const { port } = server?.address() as AddressInfo;
+    const response = await sendRaw(
+      port,
+      "GET /hello HTTP/1.1\r\nHost: localhost\r\nContent-Length: 0\r\n\r\n",
+    );
+    expect(response).toBe("HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello");
+  });
+
+  it.each(["GET", "HEAD"])(
+    "%s 요청에 Content-Length가 잘못되었으면 400 Bad Request로 응답한다",
+    async (method) => {
+      await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+      const { port } = server?.address() as AddressInfo;
+      const response = await sendRaw(
+        port,
+        `${method} /hello HTTP/1.1\r\nHost: localhost\r\nContent-Length: abc\r\n\r\n`,
+      );
+      expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+    },
+  );
+
+  it("Content-Length가 잘못되었으면 없는 경로여도 400 Bad Request로 응답한다", async () => {
+    await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+    const { port } = server?.address() as AddressInfo;
+    const response = await sendRaw(
+      port,
+      "GET /nope HTTP/1.1\r\nHost: localhost\r\nContent-Length: abc\r\n\r\n",
+    );
+    expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+  });
+
+  it.each(["POST", "PUT", "DELETE", "FOO"])(
+    "%s 요청에 Content-Length가 잘못되었으면 메서드를 판단하기 전에 400 Bad Request로 응답한다",
+    async (method) => {
+      await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+      const { port } = server?.address() as AddressInfo;
+      const response = await sendRaw(
+        port,
+        `${method} /hello HTTP/1.1\r\nHost: localhost\r\nContent-Length: abc\r\n\r\n`,
+      );
+      expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+    },
+  );
+
+  it.each(["GET", "HEAD"])("%s 요청에 본문이 있어도 무시하고 200으로 응답한다", async (method) => {
+    await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+    const { port } = server?.address() as AddressInfo;
+    const response = await sendRaw(
+      port,
+      `${method} /hello HTTP/1.1\r\nHost: localhost\r\nContent-Length: 5\r\n\r\nhello`,
+    );
+    const expectedBody = method === "HEAD" ? "" : "hello";
+    expect(response).toBe(`HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\n${expectedBody}`);
+  });
+
+  it.each([
+    "Transfer-Encoding: chunked\r\nContent-Length: 5",
+    "Content-Length: 0\r\nTransfer-Encoding: chunked",
+  ])(
+    "Transfer-Encoding과 Content-Length가 함께 있는 %j 요청은 400 Bad Request로 응답한다",
+    async (headers) => {
+      await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+      const { port } = server?.address() as AddressInfo;
+      const response = await sendRaw(
+        port,
+        `GET /hello HTTP/1.1\r\nHost: localhost\r\n${headers}\r\n\r\n`,
+      );
+      expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+    },
+  );
 });

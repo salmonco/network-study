@@ -11,9 +11,14 @@ const isAllowedPath = (path: string): path is keyof typeof bodies => {
 };
 
 const allowedMethods = ["GET", "HEAD"] as const;
+const notAllowedMethods = ["POST", "PUT", "DELETE"] as const;
 
 const isAllowedMethod = (method: string): method is (typeof allowedMethods)[number] => {
   return allowedMethods.includes(method as (typeof allowedMethods)[number]);
+};
+
+const isNotAllowedMethod = (method: string): method is (typeof notAllowedMethods)[number] => {
+  return notAllowedMethods.includes(method as (typeof notAllowedMethods)[number]);
 };
 
 const allowedHttpVersions = ["HTTP/1.0", "HTTP/1.1"] as const;
@@ -29,13 +34,102 @@ const tokenPattern = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
 
 const isToken = (s: string) => tokenPattern.test(s);
 
+const isAbsoluteForm = (requestTarget: string) => {
+  const upperCaseRequestTarget = requestTarget.toUpperCase();
+  return (
+    upperCaseRequestTarget.startsWith("HTTP://") || upperCaseRequestTarget.startsWith("HTTPS://")
+  );
+};
+
+/**
+ * authority는 "//" 뒤에서 시작해 처음 나오는 "/", "?", "#" 또는 끝에서 끝난다.
+ * @see https://www.rfc-editor.org/rfc/rfc3986#section-3.2
+ */
+const splitAbsoluteForm = (absoluteForm: string) => {
+  const afterScheme = absoluteForm.slice(absoluteForm.indexOf("://") + "://".length);
+  const authorityEnd = afterScheme.search(/[/?#]/);
+  if (authorityEnd === -1) {
+    return { authority: afterScheme, rest: "" };
+  }
+  return {
+    authority: afterScheme.slice(0, authorityEnd),
+    rest: afterScheme.slice(authorityEnd),
+  };
+};
+
+/**
+ * 경로가 비어 있으면 "/"로 본다.
+ * @see https://www.rfc-editor.org/rfc/rfc9112#section-3.2.1
+ */
+const toOriginForm = (rest: string) => (rest.startsWith("/") ? rest : "/" + rest);
+
+/**
+ * Host = uri-host [ ":" port ]
+ * uri-host 중 reg-name 형태만 검사한다. (IP-literal은 미지원)
+ * @see https://www.rfc-editor.org/rfc/rfc9110#section-7.2
+ * @see https://www.rfc-editor.org/rfc/rfc3986#section-3.2.2
+ */
+const authorityPattern = /^(?:[A-Za-z0-9\-._~!$&'()*+,;=]|%[0-9A-Fa-f]{2})*(?::\d*)?$/;
+
+const hasAuthoritySyntax = (s: string) => authorityPattern.test(s);
+
+/**
+ * "host[:port]"을 첫 콜론에서 나눈다. 콜론이 없으면 port는 undefined다.
+ */
+const splitHostPort = (s: string) => {
+  const colonIndex = s.indexOf(":");
+  if (colonIndex === -1) {
+    return { host: s, port: undefined };
+  }
+  return { host: s.slice(0, colonIndex), port: s.slice(colonIndex + 1) };
+};
+
+/**
+ * http URI의 authority는 host가 비면 안 된다.
+ * @see https://www.rfc-editor.org/rfc/rfc9110#section-4.2.1
+ */
+const isValidUriAuthority = (s: string) => hasAuthoritySyntax(s) && splitHostPort(s).host !== "";
+
+/**
+ * Host 필드는 값 전체가 비어도 된다. 이때 서버는 기본 이름으로 대상 URI의 authority를 채운다.
+ * 값이 있으면 그대로 대상 URI의 authority가 되므로 URI authority 규칙을 따른다.
+ * @see https://www.rfc-editor.org/rfc/rfc9112#section-3.2
+ * @see https://www.rfc-editor.org/rfc/rfc9112#section-3.3
+ */
+const isValidHostFieldValue = (s: string) => s === "" || isValidUriAuthority(s);
+
+type HeaderField = { name: string; value: string };
+
+/**
+ * 헤더 줄을 첫 콜론에서 이름과 값으로 나눈다. 콜론이 없으면 undefined를 돌려준다.
+ * 이름은 대소문자를 구분하지 않으므로 대문자로 맞추고, 값 앞뒤 공백은 값에 포함하지 않는다.
+ * @see https://www.rfc-editor.org/rfc/rfc9112#section-5
+ */
+const parseHeaderLine = (line: string): HeaderField | undefined => {
+  const colonIndex = line.indexOf(":");
+  if (colonIndex === -1) {
+    return undefined;
+  }
+  return {
+    name: line.slice(0, colonIndex).toUpperCase(),
+    value: line.slice(colonIndex + 1).replace(/^[ \t]+|[ \t]+$/g, ""),
+  };
+};
+
+const controlCharPattern = /[\x00-\x08\x0a-\x1f\x7f]/;
+
 export const createServer = () => {
   return net.createServer((socket) => {
     const chunks: Buffer[] = [];
     socket.on("data", (chunk) => {
       chunks.push(chunk);
       if (Buffer.concat(chunks).includes("\r\n\r\n")) {
-        const message = Buffer.concat(chunks).toString();
+        const message = Buffer.concat(chunks)
+          .toString()
+          .replace(/^(\r\n)+/, "");
+        if (!message.includes("\r\n\r\n")) {
+          return;
+        }
         const requestHeader = message.split("\r\n\r\n")[0] ?? "";
         const [requestLine, ...additionalRequestArr] = requestHeader.split("\r\n");
         const tokens = (requestLine ?? "").split(" ");
@@ -45,23 +139,41 @@ export const createServer = () => {
           return;
         }
         const [method, requestTarget, httpVersion] = tokens;
-        const headerList = additionalRequestArr.map((v) => {
-          const [name, value] = v.split(":");
-          const upperCaseName = name?.toUpperCase();
-          return [upperCaseName, value];
-        });
-        const headerNames = headerList.map((v) => v[0]);
-        const hostFieldLength = headerNames.filter((v) => v === "HOST").length;
-        if (httpVersion !== "HTTP/1.0" && (hostFieldLength == 0 || hostFieldLength >= 2)) {
+        const headerList = additionalRequestArr.map(parseHeaderLine);
+        const hostFieldValues = headerList.flatMap((v) => (v?.name === "HOST" ? [v.value] : []));
+        if (httpVersion !== "HTTP/1.0" && hostFieldValues.length !== 1) {
+          socket.write("HTTP/1.1 400 Bad Request\r\n\r\n");
+          socket.end();
+          return;
+        }
+        const [hostFieldValue] = hostFieldValues;
+        if (hostFieldValue !== undefined && !isValidHostFieldValue(hostFieldValue)) {
           socket.write("HTTP/1.1 400 Bad Request\r\n\r\n");
           socket.end();
           return;
         }
         if (
-          headerList.filter((v) => v[0] === undefined || v[1] === undefined).length >= 1 ||
-          headerNames.filter((v) => v !== undefined && !isToken(v)).length >= 1
+          headerList.some((v) => v === undefined || !isToken(v.name)) ||
+          headerList.some((v) => v?.value.includes("\r")) ||
+          headerList.some((v) => v?.value.includes("\n")) ||
+          headerList.some((v) => v !== undefined && controlCharPattern.test(v.value))
         ) {
           socket.write("HTTP/1.1 400 Bad Request\r\n\r\n");
+          socket.end();
+          return;
+        }
+        const contentLengthFieldValues = headerList.flatMap((v) =>
+          v?.name === "CONTENT-LENGTH" ? [v.value] : [],
+        );
+        const transferEncodingFieldValues = headerList.flatMap((v) =>
+          v?.name === "TRANSFER-ENCODING" ? [v.value] : [],
+        );
+        if (
+          (contentLengthFieldValues.length > 0 && transferEncodingFieldValues.length > 0) ||
+          contentLengthFieldValues.length > 1 ||
+          contentLengthFieldValues.some((v) => !/^\d+$/.test(v))
+        ) {
+          socket.write(`HTTP/1.1 400 Bad Request\r\n\r\n`);
           socket.end();
           return;
         }
@@ -75,11 +187,44 @@ export const createServer = () => {
           socket.end();
           return;
         }
-        const path = requestTarget?.split("?")[0];
-        if (method === undefined || !isAllowedMethod(method)) {
+        let parsedRequestTarget = requestTarget;
+        if (requestTarget !== undefined && isAbsoluteForm(requestTarget)) {
+          const { authority, rest } = splitAbsoluteForm(requestTarget);
+          if (!isValidUriAuthority(authority)) {
+            socket.write(`HTTP/1.1 400 Bad Request\r\n\r\n`);
+            socket.end();
+            return;
+          }
+          parsedRequestTarget = toOriginForm(rest);
+        }
+        if (
+          parsedRequestTarget !== undefined &&
+          (parsedRequestTarget.includes("#") || controlCharPattern.test(parsedRequestTarget))
+        ) {
+          socket.write(`HTTP/1.1 400 Bad Request\r\n\r\n`);
+          socket.end();
+          return;
+        }
+        const path = parsedRequestTarget?.split("?")[0];
+        if (!path?.startsWith("/")) {
+          socket.write(`HTTP/1.1 400 Bad Request\r\n\r\n`);
+          socket.end();
+          return;
+        }
+        if (method === undefined || !isToken(method)) {
+          socket.write(`HTTP/1.1 400 Bad Request\r\n\r\n`);
+          socket.end();
+          return;
+        }
+        if (!isAllowedMethod(method) && isNotAllowedMethod(method)) {
           socket.write(
             `HTTP/1.1 405 Method Not Allowed\r\nAllow: ${allowedMethods.join(", ")}\r\n\r\n`,
           );
+          socket.end();
+          return;
+        }
+        if (!isAllowedMethod(method) && !isNotAllowedMethod(method)) {
+          socket.write(`HTTP/1.1 501 Not Implemented\r\n\r\n`);
           socket.end();
           return;
         }
