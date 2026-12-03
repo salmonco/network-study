@@ -732,4 +732,17 @@ describe("HTTP Server", () => {
     );
     expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
   });
+
+  it.each(["Chunked, gzip", "CHUNKED, gzip"])(
+    "코딩 이름의 대소문자와 상관없이 chunked가 마지막이 아니면 400 Bad Request로 응답한다: %j",
+    async (value) => {
+      await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+      const { port } = server?.address() as AddressInfo;
+      const response = await sendRaw(
+        port,
+        `GET /hello HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: ${value}\r\n\r\n`,
+      );
+      expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+    },
+  );
 });

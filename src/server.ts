@@ -172,13 +172,13 @@ export const createServer = () => {
           v?.name === "TRANSFER-ENCODING" ? [v.value] : [],
         );
         const transferEncodingParts = transferEncodingFieldValues.flatMap((v) =>
-          v.split(",").map((p) => p.trim()),
+          v.split(",").map((p) => p.trim().toUpperCase()),
         );
         if (
           (contentLengthFieldValues.length > 0 && transferEncodingFieldValues.length > 0) ||
           new Set(contentLengthParts).size > 1 ||
           contentLengthParts.some((v) => !/^\d+$/.test(v)) ||
-          (transferEncodingParts.includes("chunked") && transferEncodingParts.at(-1) !== "chunked")
+          (transferEncodingParts.includes("CHUNKED") && transferEncodingParts.at(-1) !== "CHUNKED")
         ) {
           socket.write(`HTTP/1.1 400 Bad Request\r\n\r\n`);
           socket.end();
