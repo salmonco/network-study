@@ -180,6 +180,11 @@ export const createServer = () => {
           socket.end();
           return;
         }
+        if (transferEncodingFieldValues.length > 0) {
+          socket.write(`HTTP/1.1 501 Not Implemented\r\n\r\n`);
+          socket.end();
+          return;
+        }
         if (httpVersion === undefined || !/^HTTP\/\d\.\d$/.test(httpVersion)) {
           socket.write("HTTP/1.1 400 Bad Request\r\n\r\n");
           socket.end();
