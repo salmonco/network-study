@@ -758,4 +758,17 @@ describe("HTTP Server", () => {
     );
     expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
   });
+
+  it.each(["chunked", "foo"])(
+    "HTTP/1.0 요청에 Transfer-Encoding: %s가 있으면 400 Bad Request로 응답한다",
+    async (coding) => {
+      await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+      const { port } = server?.address() as AddressInfo;
+      const response = await sendRaw(
+        port,
+        `GET /hello HTTP/1.0\r\nTransfer-Encoding: ${coding}\r\n\r\n`,
+      );
+      expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+    },
+  );
 });
