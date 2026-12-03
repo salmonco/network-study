@@ -168,10 +168,13 @@ export const createServer = () => {
         const transferEncodingFieldValues = headerList.flatMap((v) =>
           v?.name === "TRANSFER-ENCODING" ? [v.value] : [],
         );
+        const contentLengthParts = contentLengthFieldValues.flatMap((v) =>
+          v.split(",").map((p) => p.trim()),
+        );
         if (
           (contentLengthFieldValues.length > 0 && transferEncodingFieldValues.length > 0) ||
-          contentLengthFieldValues.length > 1 ||
-          contentLengthFieldValues.some((v) => !/^\d+$/.test(v))
+          new Set(contentLengthParts).size > 1 ||
+          contentLengthParts.some((v) => !/^\d+$/.test(v))
         ) {
           socket.write(`HTTP/1.1 400 Bad Request\r\n\r\n`);
           socket.end();
