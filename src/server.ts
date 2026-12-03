@@ -165,16 +165,20 @@ export const createServer = () => {
         const contentLengthFieldValues = headerList.flatMap((v) =>
           v?.name === "CONTENT-LENGTH" ? [v.value] : [],
         );
+        const contentLengthParts = contentLengthFieldValues.flatMap((v) =>
+          v.split(",").map((p) => p.trim()),
+        );
         const transferEncodingFieldValues = headerList.flatMap((v) =>
           v?.name === "TRANSFER-ENCODING" ? [v.value] : [],
         );
-        const contentLengthParts = contentLengthFieldValues.flatMap((v) =>
+        const transferEncodingParts = transferEncodingFieldValues.flatMap((v) =>
           v.split(",").map((p) => p.trim()),
         );
         if (
           (contentLengthFieldValues.length > 0 && transferEncodingFieldValues.length > 0) ||
           new Set(contentLengthParts).size > 1 ||
-          contentLengthParts.some((v) => !/^\d+$/.test(v))
+          contentLengthParts.some((v) => !/^\d+$/.test(v)) ||
+          (transferEncodingParts.includes("chunked") && transferEncodingParts.at(-1) !== "chunked")
         ) {
           socket.write(`HTTP/1.1 400 Bad Request\r\n\r\n`);
           socket.end();
