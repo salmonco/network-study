@@ -745,4 +745,17 @@ describe("HTTP Server", () => {
       expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
     },
   );
+
+  it.each([
+    "Transfer-Encoding: chunked, chunked",
+    "Transfer-Encoding: chunked\r\nTransfer-Encoding: chunked",
+  ])("chunked가 두 번 이상 있는 %j 요청은 400 Bad Request로 응답한다", async (headers) => {
+    await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+    const { port } = server?.address() as AddressInfo;
+    const response = await sendRaw(
+      port,
+      `GET /hello HTTP/1.1\r\nHost: localhost\r\n${headers}\r\n\r\n`,
+    );
+    expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+  });
 });
