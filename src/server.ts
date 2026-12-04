@@ -183,7 +183,8 @@ export const createServer = () => {
           contentLengthParts.some((v) => !/^\d+$/.test(v)) ||
           (transferEncodingFieldValues.length > 0 &&
             (transferEncodingParts.at(-1) !== "CHUNKED" || httpVersion === "HTTP/1.0")) ||
-          transferEncodingParts.filter((v) => v === "CHUNKED").length > 1
+          transferEncodingParts.filter((v) => v === "CHUNKED").length > 1 ||
+          transferEncodingParts.some((v) => !isToken(v))
         ) {
           socket.write(`HTTP/1.1 400 Bad Request\r\n\r\n`);
           socket.end();
