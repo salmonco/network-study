@@ -174,7 +174,7 @@ export const createServer = () => {
         const transferEncodingParts = transferEncodingFieldValues.flatMap((v) =>
           v
             .split(",")
-            .filter((n) => n !== "")
+            .filter((n) => n.trim() !== "")
             .map((p) => p.trim().toUpperCase()),
         );
         if (
