@@ -172,7 +172,10 @@ export const createServer = () => {
           v?.name === "TRANSFER-ENCODING" ? [v.value] : [],
         );
         const transferEncodingParts = transferEncodingFieldValues.flatMap((v) =>
-          v.split(",").map((p) => p.trim().toUpperCase()),
+          v
+            .split(",")
+            .filter((n) => n !== "")
+            .map((p) => p.trim().toUpperCase()),
         );
         if (
           (contentLengthFieldValues.length > 0 && transferEncodingFieldValues.length > 0) ||

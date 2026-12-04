@@ -710,6 +710,19 @@ describe("HTTP Server", () => {
     expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
   });
 
+  it.each(["chunked", "Chunked", "CHUNKED"])(
+    "chunked 전송 코딩은 아직 지원하지 않으므로 %j 요청은 501 Not Implemented로 응답한다",
+    async (value) => {
+      await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+      const { port } = server?.address() as AddressInfo;
+      const response = await sendRaw(
+        port,
+        `GET /hello HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: ${value}\r\n\r\n`,
+      );
+      expect(response).toBe("HTTP/1.1 501 Not Implemented\r\n\r\n");
+    },
+  );
+
   it.each(["Transfer-Encoding: foo, chunked", "Transfer-Encoding: gzip, chunked"])(
     "chunked가 마지막이지만 처리할 수 없는 전송 코딩이 있는 %j 요청은 501 Not Implemented로 응답한다",
     async (header) => {
@@ -772,6 +785,19 @@ describe("HTTP Server", () => {
         `GET /hello HTTP/1.0\r\nTransfer-Encoding: ${coding}\r\n\r\n`,
       );
       expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+    },
+  );
+
+  it.each(["chunked,", ", chunked", "gzip,, chunked", "gzip, chunked ,"])(
+    "Transfer-Encoding의 빈 리스트 요소는 무시하는 %j 요청은 501 Not Implemented로 응답한다",
+    async (value) => {
+      await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+      const { port } = server?.address() as AddressInfo;
+      const response = await sendRaw(
+        port,
+        `GET /hello HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: ${value}\r\n\r\n`,
+      );
+      expect(response).toBe("HTTP/1.1 501 Not Implemented\r\n\r\n");
     },
   );
 });
