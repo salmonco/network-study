@@ -191,6 +191,9 @@ export const createServer = () => {
         const transferEncodingPartsParameterNames = transferEncodingPartsParameters.map(
           (v) => v.split("=")[0]?.trim() ?? "",
         );
+        const transferEncodingPartsParameterValues = transferEncodingPartsParameters.map(
+          (v) => v.slice(v.indexOf("=") + 1)?.trim() ?? "",
+        );
         if (
           (contentLengthFieldValues.length > 0 && transferEncodingFieldValues.length > 0) ||
           new Set(contentLengthParts).size > 1 ||
@@ -200,7 +203,8 @@ export const createServer = () => {
           transferEncodingParts.filter((v) => v === "CHUNKED").length > 1 ||
           transferEncodingPartsWithoutParameter.some((v) => !isToken(v)) ||
           transferEncodingPartsParameters.some((v) => !v.includes("=")) ||
-          transferEncodingPartsParameterNames.some((v) => !isToken(v))
+          transferEncodingPartsParameterNames.some((v) => !isToken(v)) ||
+          transferEncodingPartsParameterValues.some((v) => !isToken(v))
         ) {
           socket.write(`HTTP/1.1 400 Bad Request\r\n\r\n`);
           socket.end();
