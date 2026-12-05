@@ -189,7 +189,7 @@ export const createServer = () => {
               .map((v) => v.trim() ?? ""),
           );
         const transferEncodingPartsParameterNames = transferEncodingPartsParameters.map(
-          (v) => v.split("=")[0] ?? "",
+          (v) => v.split("=")[0]?.trim() ?? "",
         );
         if (
           (contentLengthFieldValues.length > 0 && transferEncodingFieldValues.length > 0) ||
