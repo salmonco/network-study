@@ -126,6 +126,29 @@ const quotedStringPattern =
 
 const isQuotedString = (s: string) => quotedStringPattern.test(s);
 
+const splitOutsideQuotes = (s: string, separator: string) => {
+  const parts: string[] = [];
+  let current = "";
+  let inQuotes = false;
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (inQuotes && c === "\\") {
+      current += c + (s[i + 1] ?? "");
+      i++;
+    } else if (c === '"') {
+      inQuotes = !inQuotes;
+      current += c;
+    } else if (!inQuotes && c === separator) {
+      parts.push(current);
+      current = "";
+    } else {
+      current += c;
+    }
+  }
+  parts.push(current);
+  return parts;
+};
+
 export const createServer = () => {
   return net.createServer((socket) => {
     const chunks: Buffer[] = [];
@@ -180,19 +203,17 @@ export const createServer = () => {
           v?.name === "TRANSFER-ENCODING" ? [v.value] : [],
         );
         const transferEncodingParts = transferEncodingFieldValues.flatMap((v) =>
-          v
-            .split(",")
+          splitOutsideQuotes(v, ",")
             .filter((n) => n.trim() !== "")
             .map((p) => p.trim().toUpperCase()),
         );
         const transferEncodingPartsWithoutParameter = transferEncodingParts.map(
-          (v) => v.split(";")[0]?.trim() ?? "",
+          (v) => splitOutsideQuotes(v, ";")[0]?.trim() ?? "",
         );
         const transferEncodingPartsParameters = transferEncodingParts
           .filter((v) => v.includes(";"))
           .flatMap((v) =>
-            v
-              .split(";")
+            splitOutsideQuotes(v, ";")
               .slice(1)
               .map((v) => v.trim() ?? ""),
           );

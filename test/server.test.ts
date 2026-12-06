@@ -981,4 +981,17 @@ describe("HTTP Server", () => {
       expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
     },
   );
+
+  it.each(['gzip;a="x,y", chunked', 'gzip;a="x;y", chunked', 'gzip;a="x, y";b=1, chunked'])(
+    "전송 코딩 매개변수 quoted-string 값 안에 구분자가 있는 %j 요청은 501 Not Implemented로 응답한다",
+    async (value) => {
+      await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+      const { port } = server?.address() as AddressInfo;
+      const response = await sendRaw(
+        port,
+        `GET /hello HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: ${value}\r\n\r\n`,
+      );
+      expect(response).toBe("HTTP/1.1 501 Not Implemented\r\n\r\n");
+    },
+  );
 });
