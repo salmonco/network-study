@@ -994,4 +994,17 @@ describe("HTTP Server", () => {
       expect(response).toBe("HTTP/1.1 501 Not Implemented\r\n\r\n");
     },
   );
+
+  it.each(["chunked;a=1, chunked", 'Chunked;A="x", chunked', "chunked ;a=1, gzip, chunked"])(
+    "매개변수가 붙은 chunked까지 chunked가 두 번 이상 있는 %j 요청은 400 Bad Request로 응답한다",
+    async (value) => {
+      await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+      const { port } = server?.address() as AddressInfo;
+      const response = await sendRaw(
+        port,
+        `GET /hello HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: ${value}\r\n\r\n`,
+      );
+      expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+    },
+  );
 });
