@@ -118,6 +118,14 @@ const parseHeaderLine = (line: string): HeaderField | undefined => {
 
 const controlCharPattern = /[\x00-\x08\x0a-\x1f\x7f]/;
 
+/**
+ * @see https://www.rfc-editor.org/rfc/rfc9110#section-5.6.4
+ */
+const quotedStringPattern =
+  /^"(?:[\t \x21\x23-\x5b\x5d-\x7e\x80-\xff]|\\[\t \x21-\x7e\x80-\xff])*"$/;
+
+const isQuotedString = (s: string) => quotedStringPattern.test(s);
+
 export const createServer = () => {
   return net.createServer((socket) => {
     const chunks: Buffer[] = [];
@@ -204,7 +212,9 @@ export const createServer = () => {
           transferEncodingPartsWithoutParameter.some((v) => !isToken(v)) ||
           transferEncodingPartsParameters.some((v) => !v.includes("=")) ||
           transferEncodingPartsParameterNames.some((v) => !isToken(v)) ||
-          transferEncodingPartsParameterValues.some((v) => !isToken(v))
+          transferEncodingPartsParameterValues.some(
+            (v) => !isToken(v) && !quotedStringPattern.test(v),
+          )
         ) {
           socket.write(`HTTP/1.1 400 Bad Request\r\n\r\n`);
           socket.end();
