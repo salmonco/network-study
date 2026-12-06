@@ -212,9 +212,7 @@ export const createServer = () => {
           transferEncodingPartsWithoutParameter.some((v) => !isToken(v)) ||
           transferEncodingPartsParameters.some((v) => !v.includes("=")) ||
           transferEncodingPartsParameterNames.some((v) => !isToken(v)) ||
-          transferEncodingPartsParameterValues.some(
-            (v) => !isToken(v) && !quotedStringPattern.test(v),
-          )
+          transferEncodingPartsParameterValues.some((v) => !isToken(v) && !isQuotedString(v))
         ) {
           socket.write(`HTTP/1.1 400 Bad Request\r\n\r\n`);
           socket.end();
