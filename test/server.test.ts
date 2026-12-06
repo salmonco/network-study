@@ -679,4 +679,332 @@ describe("HTTP Server", () => {
       expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
     },
   );
+
+  it.each([
+    "Content-Length: 5\r\nContent-Length: 5",
+    "Content-Length: 5, 5",
+    "Content-Length: 0\r\nContent-Length: 0",
+  ])("Content-Length 값이 모두 같은 %j 요청은 200으로 응답한다", async (headers) => {
+    await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+    const { port } = server?.address() as AddressInfo;
+    const body = headers.includes("0\r\n") ? "" : "hello";
+    const response = await sendRaw(
+      port,
+      `GET /hello HTTP/1.1\r\nHost: localhost\r\n${headers}\r\n\r\n${body}`,
+    );
+    expect(response).toBe("HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello");
+  });
+
+  it.each([
+    "Content-Length: 5\r\nContent-Length: 3",
+    "Content-Length: 5, 3",
+    "Content-Length: 5,",
+    "Content-Length: 5, abc",
+  ])("Content-Length 값이 서로 다른 %j 요청은 400 Bad Request로 응답한다", async (headers) => {
+    await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+    const { port } = server?.address() as AddressInfo;
+    const response = await sendRaw(
+      port,
+      `GET /hello HTTP/1.1\r\nHost: localhost\r\n${headers}\r\n\r\n`,
+    );
+    expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+  });
+
+  it.each(["chunked", "Chunked", "CHUNKED"])(
+    "chunked 전송 코딩은 아직 지원하지 않으므로 %j 요청은 501 Not Implemented로 응답한다",
+    async (value) => {
+      await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+      const { port } = server?.address() as AddressInfo;
+      const response = await sendRaw(
+        port,
+        `GET /hello HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: ${value}\r\n\r\n`,
+      );
+      expect(response).toBe("HTTP/1.1 501 Not Implemented\r\n\r\n");
+    },
+  );
+
+  it.each(["Transfer-Encoding: foo, chunked", "Transfer-Encoding: gzip, chunked"])(
+    "chunked가 마지막이지만 처리할 수 없는 전송 코딩이 있는 %j 요청은 501 Not Implemented로 응답한다",
+    async (header) => {
+      await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+      const { port } = server?.address() as AddressInfo;
+      const response = await sendRaw(
+        port,
+        `GET /hello HTTP/1.1\r\nHost: localhost\r\n${header}\r\n\r\n`,
+      );
+      expect(response).toBe("HTTP/1.1 501 Not Implemented\r\n\r\n");
+    },
+  );
+
+  it.each(["chunked, gzip", "gzip", "foo"])(
+    "chunked가 마지막 전송 코딩이 아닌 %j 요청은 400 Bad Request로 응답한다",
+    async (value) => {
+      await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+      const { port } = server?.address() as AddressInfo;
+      const response = await sendRaw(
+        port,
+        `GET /hello HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: ${value}\r\n\r\n`,
+      );
+      expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+    },
+  );
+
+  it.each(["Chunked, gzip", "CHUNKED, gzip"])(
+    "코딩 이름의 대소문자와 상관없이 chunked가 마지막이 아니면 400 Bad Request로 응답한다: %j",
+    async (value) => {
+      await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+      const { port } = server?.address() as AddressInfo;
+      const response = await sendRaw(
+        port,
+        `GET /hello HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: ${value}\r\n\r\n`,
+      );
+      expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+    },
+  );
+
+  it.each([
+    "Transfer-Encoding: chunked, chunked",
+    "Transfer-Encoding: chunked\r\nTransfer-Encoding: chunked",
+  ])("chunked가 두 번 이상 있는 %j 요청은 400 Bad Request로 응답한다", async (headers) => {
+    await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+    const { port } = server?.address() as AddressInfo;
+    const response = await sendRaw(
+      port,
+      `GET /hello HTTP/1.1\r\nHost: localhost\r\n${headers}\r\n\r\n`,
+    );
+    expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+  });
+
+  it.each(["chunked", "foo"])(
+    "HTTP/1.0 요청에 Transfer-Encoding: %s가 있으면 400 Bad Request로 응답한다",
+    async (coding) => {
+      await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+      const { port } = server?.address() as AddressInfo;
+      const response = await sendRaw(
+        port,
+        `GET /hello HTTP/1.0\r\nTransfer-Encoding: ${coding}\r\n\r\n`,
+      );
+      expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+    },
+  );
+
+  it.each(["chunked,", ", chunked", "gzip,, chunked", "gzip, chunked ,"])(
+    "Transfer-Encoding의 빈 리스트 요소는 무시하는 %j 요청은 501 Not Implemented로 응답한다",
+    async (value) => {
+      await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+      const { port } = server?.address() as AddressInfo;
+      const response = await sendRaw(
+        port,
+        `GET /hello HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: ${value}\r\n\r\n`,
+      );
+      expect(response).toBe("HTTP/1.1 501 Not Implemented\r\n\r\n");
+    },
+  );
+
+  it.each(["chunked, ,", "chunked ,  ,", "gzip, , chunked"])(
+    "공백만 있는 빈 리스트 요소도 무시하는 %j 요청은 501 Not Implemented로 응답한다",
+    async (value) => {
+      await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+      const { port } = server?.address() as AddressInfo;
+      const response = await sendRaw(
+        port,
+        `GET /hello HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: ${value}\r\n\r\n`,
+      );
+      expect(response).toBe("HTTP/1.1 501 Not Implemented\r\n\r\n");
+    },
+  );
+
+  it.each(["", ",", " , "])(
+    "전송 코딩이 하나도 없는 Transfer-Encoding: %j 요청은 400 Bad Request로 응답한다",
+    async (value) => {
+      await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+      const { port } = server?.address() as AddressInfo;
+      const response = await sendRaw(
+        port,
+        `GET /hello HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: ${value}\r\n\r\n`,
+      );
+      expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+    },
+  );
+
+  it.each(["foo bar, chunked", "gz@ip, chunked", '"gzip", chunked'])(
+    "전송 코딩 이름이 token이 아닌 %j 요청은 400 Bad Request로 응답한다",
+    async (value) => {
+      await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+      const { port } = server?.address() as AddressInfo;
+      const response = await sendRaw(
+        port,
+        `GET /hello HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: ${value}\r\n\r\n`,
+      );
+      expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+    },
+  );
+
+  it.each(["gzip;level=1, chunked", "gzip ; level=1, chunked", "gzip;a=1;b=2, chunked"])(
+    "매개변수가 붙은 전송 코딩 %j 요청은 501 Not Implemented로 응답한다",
+    async (value) => {
+      await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+      const { port } = server?.address() as AddressInfo;
+      const response = await sendRaw(
+        port,
+        `GET /hello HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: ${value}\r\n\r\n`,
+      );
+      expect(response).toBe("HTTP/1.1 501 Not Implemented\r\n\r\n");
+    },
+  );
+
+  it.each(["foo bar;x=1, chunked", "gz@ip;x=1, chunked", ";x=1, chunked"])(
+    "매개변수가 붙어도 전송 코딩 이름이 token이 아닌 %j 요청은 400 Bad Request로 응답한다",
+    async (value) => {
+      await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+      const { port } = server?.address() as AddressInfo;
+      const response = await sendRaw(
+        port,
+        `GET /hello HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: ${value}\r\n\r\n`,
+      );
+      expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+    },
+  );
+
+  it.each(["gzip;level, chunked", "gzip;, chunked"])(
+    "=가 없는 전송 코딩 매개변수 %j 요청은 400 Bad Request로 응답한다",
+    async (value) => {
+      await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+      const { port } = server?.address() as AddressInfo;
+      const response = await sendRaw(
+        port,
+        `GET /hello HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: ${value}\r\n\r\n`,
+      );
+      expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+    },
+  );
+
+  it.each(["gzip;a=1;b, chunked", "gzip;a=1;, chunked"])(
+    "두 번째 이후 전송 코딩 매개변수에 =가 없는 %j 요청은 400 Bad Request로 응답한다",
+    async (value) => {
+      await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+      const { port } = server?.address() as AddressInfo;
+      const response = await sendRaw(
+        port,
+        `GET /hello HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: ${value}\r\n\r\n`,
+      );
+      expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+    },
+  );
+
+  it.each([
+    "gzip;=1, chunked",
+    "gzip;a b=1, chunked",
+    "gzip;a@=1, chunked",
+    "gzip;a=1;=2, chunked",
+  ])(
+    "전송 코딩 매개변수 이름이 token이 아닌 %j 요청은 400 Bad Request로 응답한다",
+    async (value) => {
+      await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+      const { port } = server?.address() as AddressInfo;
+      const response = await sendRaw(
+        port,
+        `GET /hello HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: ${value}\r\n\r\n`,
+      );
+      expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+    },
+  );
+
+  it.each([
+    "gzip;a = 1, chunked",
+    "gzip;a =1, chunked",
+    "gzip;a= 1, chunked",
+    "gzip;a\t=\t1, chunked",
+  ])(
+    "전송 코딩 매개변수의 = 양옆에 공백이 있는 %j 요청은 501 Not Implemented로 응답한다",
+    async (value) => {
+      await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+      const { port } = server?.address() as AddressInfo;
+      const response = await sendRaw(
+        port,
+        `GET /hello HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: ${value}\r\n\r\n`,
+      );
+      expect(response).toBe("HTTP/1.1 501 Not Implemented\r\n\r\n");
+    },
+  );
+
+  it.each([
+    "gzip;a=, chunked",
+    "gzip;a= , chunked",
+    "gzip;a=x y, chunked",
+    "gzip;a=@, chunked",
+    "gzip;a=x=y, chunked",
+    "gzip;a=1;b=, chunked",
+  ])("전송 코딩 매개변수 값이 token이 아닌 %j 요청은 400 Bad Request로 응답한다", async (value) => {
+    await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+    const { port } = server?.address() as AddressInfo;
+    const response = await sendRaw(
+      port,
+      `GET /hello HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: ${value}\r\n\r\n`,
+    );
+    expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+  });
+
+  it.each([
+    'gzip;a="x", chunked',
+    'gzip;a="", chunked',
+    'gzip;a="x y", chunked',
+    'gzip;a="\\"", chunked',
+  ])(
+    "전송 코딩 매개변수 값이 quoted-string인 %j 요청은 501 Not Implemented로 응답한다",
+    async (value) => {
+      await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+      const { port } = server?.address() as AddressInfo;
+      const response = await sendRaw(
+        port,
+        `GET /hello HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: ${value}\r\n\r\n`,
+      );
+      expect(response).toBe("HTTP/1.1 501 Not Implemented\r\n\r\n");
+    },
+  );
+
+  it.each([
+    'gzip;a="x, chunked',
+    'gzip;a=x", chunked',
+    'gzip;a="x"y, chunked',
+    'gzip;a="\\", chunked',
+    'gzip;a=", chunked',
+  ])(
+    "전송 코딩 매개변수 값이 잘못된 quoted-string인 %j 요청은 400 Bad Request로 응답한다",
+    async (value) => {
+      await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+      const { port } = server?.address() as AddressInfo;
+      const response = await sendRaw(
+        port,
+        `GET /hello HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: ${value}\r\n\r\n`,
+      );
+      expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+    },
+  );
+
+  it.each(['gzip;a="x,y", chunked', 'gzip;a="x;y", chunked', 'gzip;a="x, y";b=1, chunked'])(
+    "전송 코딩 매개변수 quoted-string 값 안에 구분자가 있는 %j 요청은 501 Not Implemented로 응답한다",
+    async (value) => {
+      await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+      const { port } = server?.address() as AddressInfo;
+      const response = await sendRaw(
+        port,
+        `GET /hello HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: ${value}\r\n\r\n`,
+      );
+      expect(response).toBe("HTTP/1.1 501 Not Implemented\r\n\r\n");
+    },
+  );
+
+  it.each(["chunked;a=1, chunked", 'Chunked;A="x", chunked', "chunked ;a=1, gzip, chunked"])(
+    "매개변수가 붙은 chunked까지 chunked가 두 번 이상 있는 %j 요청은 400 Bad Request로 응답한다",
+    async (value) => {
+      await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+      const { port } = server?.address() as AddressInfo;
+      const response = await sendRaw(
+        port,
+        `GET /hello HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: ${value}\r\n\r\n`,
+      );
+      expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+    },
+  );
 });
