@@ -13,25 +13,22 @@ const isAllowedPath = (path: string): path is Path => {
   return Object.keys(bodies).includes(path);
 };
 
-const allowedMethodPerPath: Record<Path, Array<string>> = {
+const allowedMethods = ["GET", "HEAD", "POST", "PUT", "DELETE"] as const;
+
+type Method = (typeof allowedMethods)[number];
+
+const isAllowedMethod = (method: string): method is Method =>
+  allowedMethods.includes(method as Method);
+
+const allowedMethodPerPath: Record<Path, Method[]> = {
   "/": ["GET", "HEAD"],
   "/hello": ["GET", "HEAD"],
   "/hi-ko": ["GET", "HEAD"],
   "/echo": ["POST"],
 };
 
-const isAllowedMethodPerPath = (path: Path, method: string) =>
+const isAllowedMethodPerPath = (path: Path, method: Method) =>
   allowedMethodPerPath[path].includes(method);
-
-const notAllowedMethodPerPath: Record<Path, Array<string>> = {
-  "/": ["POST", "PUT", "DELETE"],
-  "/hello": ["POST", "PUT", "DELETE"],
-  "/hi-ko": ["POST", "PUT", "DELETE"],
-  "/echo": ["GET", "HEAD", "PUT", "DELETE"],
-};
-
-const isNotAllowedMethodPerPath = (path: Path, method: string) =>
-  notAllowedMethodPerPath[path].includes(method);
 
 const allowedHttpVersions = ["HTTP/1.0", "HTTP/1.1"] as const;
 
@@ -295,15 +292,15 @@ export const createServer = () => {
           socket.end();
           return;
         }
-        if (isAllowedPath(path) && isNotAllowedMethodPerPath(path, method)) {
-          socket.write(
-            `HTTP/1.1 405 Method Not Allowed\r\nAllow: ${allowedMethodPerPath[path].join(", ")}\r\n\r\n`,
-          );
+        if (!isAllowedMethod(method)) {
+          socket.write(`HTTP/1.1 501 Not Implemented\r\n\r\n`);
           socket.end();
           return;
         }
         if (isAllowedPath(path) && !isAllowedMethodPerPath(path, method)) {
-          socket.write(`HTTP/1.1 501 Not Implemented\r\n\r\n`);
+          socket.write(
+            `HTTP/1.1 405 Method Not Allowed\r\nAllow: ${allowedMethodPerPath[path].join(", ")}\r\n\r\n`,
+          );
           socket.end();
           return;
         }
