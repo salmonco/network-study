@@ -310,17 +310,16 @@ export const createServer = () => {
           return;
         }
         const requestBody = message.slice(message.indexOf("\r\n\r\n") + "\r\n\r\n".length);
-        if (
-          contentLengthParts.length > 0 &&
-          Buffer.byteLength(requestBody) < Number(contentLengthParts[0])
-        ) {
+        const contentLength = Number(contentLengthParts[0]);
+        if (Buffer.byteLength(requestBody) < contentLength) {
           return;
         }
+        const requestBodyBuffer = Buffer.from(requestBody).subarray(0, contentLength);
         socket.write("HTTP/1.1 200 OK\r\n");
         const body = bodies[path];
-        let responseBody = body;
+        let responseBody: string | Buffer = body;
         if (path === "/echo") {
-          responseBody = requestBody;
+          responseBody = requestBodyBuffer;
         }
         socket.write(`Content-Length: ${Buffer.byteLength(responseBody)}\r\n\r\n`);
         if (method !== "HEAD") {

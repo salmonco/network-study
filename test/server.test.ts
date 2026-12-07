@@ -1051,4 +1051,14 @@ describe("HTTP Server - 요청 본문 읽기", () => {
       expect(response).toBe("HTTP/1.1 405 Method Not Allowed\r\nAllow: POST\r\n\r\n");
     },
   );
+
+  it("Content-Length보다 많은 바이트가 와도 Content-Length만큼만 본문으로 본다", async () => {
+    await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+    const { port } = server?.address() as AddressInfo;
+    const response = await sendRaw(
+      port,
+      "POST /echo HTTP/1.1\r\nHost: localhost\r\nContent-Length: 3\r\n\r\nhello",
+    );
+    expect(response).toBe("HTTP/1.1 200 OK\r\nContent-Length: 3\r\n\r\nhel");
+  });
 });
