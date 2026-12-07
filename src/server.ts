@@ -300,6 +300,13 @@ export const createServer = () => {
           socket.end();
           return;
         }
+        const requestBody = message.slice(message.indexOf("\r\n\r\n") + "\r\n\r\n".length);
+        if (
+          contentLengthParts.length > 0 &&
+          Buffer.byteLength(requestBody) < Number(contentLengthParts[0])
+        ) {
+          return;
+        }
         socket.write("HTTP/1.1 200 OK\r\n");
         const body = bodies[path];
         socket.write(`Content-Length: ${Buffer.byteLength(body)}\r\n`);

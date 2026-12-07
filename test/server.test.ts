@@ -4,7 +4,7 @@ import { createServer } from "../src/server.ts";
 import { sendRaw } from "./helpers/raw-client.ts";
 import { sendChunks } from "./helpers/chunked-client.ts";
 
-describe("HTTP Server", () => {
+describe("HTTP Server - 요청 헤더 검증", () => {
   let server: net.Server | undefined;
 
   beforeEach(() => {
@@ -1007,4 +1007,28 @@ describe("HTTP Server", () => {
       expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
     },
   );
+});
+
+describe("HTTP Server - 요청 본문 읽기", () => {
+  let server: net.Server | undefined;
+
+  beforeEach(() => {
+    server = createServer();
+  });
+
+  afterEach(() => {
+    server?.close();
+    server = undefined;
+  });
+
+  it("Content-Length만큼 본문이 도착하기 전엔 응답하지 않는다", async () => {
+    await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+    const { port } = server?.address() as AddressInfo;
+    const { snapshots, response } = await sendChunks(port, [
+      "GET /hello HTTP/1.1\r\nHost: localhost\r\nContent-Length: 5\r\n\r\nhel",
+      "lo",
+    ]);
+    expect(snapshots[0]).toBe("");
+    expect(response).toBe("HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello");
+  });
 });
