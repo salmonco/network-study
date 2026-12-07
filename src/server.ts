@@ -7,20 +7,31 @@ const bodies = {
   "/echo": "",
 };
 
-const isAllowedPath = (path: string): path is keyof typeof bodies => {
+type Path = keyof typeof bodies;
+
+const isAllowedPath = (path: string): path is Path => {
   return Object.keys(bodies).includes(path);
 };
 
-const allowedMethods = ["GET", "HEAD"] as const;
-const notAllowedMethods = ["POST", "PUT", "DELETE"] as const;
-
-const isAllowedMethod = (method: string): method is (typeof allowedMethods)[number] => {
-  return allowedMethods.includes(method as (typeof allowedMethods)[number]);
+const allowedMethodPerPath: Record<Path, Array<string>> = {
+  "/": ["GET", "HEAD"],
+  "/hello": ["GET", "HEAD"],
+  "/hi-ko": ["GET", "HEAD"],
+  "/echo": ["POST"],
 };
 
-const isNotAllowedMethod = (method: string): method is (typeof notAllowedMethods)[number] => {
-  return notAllowedMethods.includes(method as (typeof notAllowedMethods)[number]);
+const isAllowedMethodPerPath = (path: Path, method: string) =>
+  allowedMethodPerPath[path].includes(method);
+
+const notAllowedMethodPerPath: Record<Path, Array<string>> = {
+  "/": ["POST", "PUT", "DELETE"],
+  "/hello": ["POST", "PUT", "DELETE"],
+  "/hi-ko": ["POST", "PUT", "DELETE"],
+  "/echo": ["GET", "HEAD", "PUT", "DELETE"],
 };
+
+const isNotAllowedMethodPerPath = (path: Path, method: string) =>
+  notAllowedMethodPerPath[path].includes(method);
 
 const allowedHttpVersions = ["HTTP/1.0", "HTTP/1.1"] as const;
 
@@ -284,14 +295,14 @@ export const createServer = () => {
           socket.end();
           return;
         }
-        if (!isAllowedMethod(method) && isNotAllowedMethod(method) && path !== "/echo") {
+        if (isAllowedPath(path) && isNotAllowedMethodPerPath(path, method)) {
           socket.write(
-            `HTTP/1.1 405 Method Not Allowed\r\nAllow: ${allowedMethods.join(", ")}\r\n\r\n`,
+            `HTTP/1.1 405 Method Not Allowed\r\nAllow: ${allowedMethodPerPath[path].join(", ")}\r\n\r\n`,
           );
           socket.end();
           return;
         }
-        if (!isAllowedMethod(method) && !isNotAllowedMethod(method)) {
+        if (isAllowedPath(path) && !isAllowedMethodPerPath(path, method)) {
           socket.write(`HTTP/1.1 501 Not Implemented\r\n\r\n`);
           socket.end();
           return;

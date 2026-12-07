@@ -1041,4 +1041,14 @@ describe("HTTP Server - 요청 본문 읽기", () => {
     );
     expect(response).toBe("HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello");
   });
+
+  it.each(["GET", "HEAD", "PUT", "DELETE"])(
+    "/echo에 %s 메서드로 요청하면 405와 Allow: POST로 응답한다",
+    async (method) => {
+      await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+      const { port } = server?.address() as AddressInfo;
+      const response = await sendRaw(port, `${method} /echo HTTP/1.1\r\nHost: localhost\r\n\r\n`);
+      expect(response).toBe("HTTP/1.1 405 Method Not Allowed\r\nAllow: POST\r\n\r\n");
+    },
+  );
 });
