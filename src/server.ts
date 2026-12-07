@@ -4,6 +4,7 @@ const bodies = {
   "/": "",
   "/hello": "hello",
   "/hi-ko": "안녕",
+  "/echo": "",
 };
 
 const isAllowedPath = (path: string): path is keyof typeof bodies => {
@@ -283,7 +284,7 @@ export const createServer = () => {
           socket.end();
           return;
         }
-        if (!isAllowedMethod(method) && isNotAllowedMethod(method)) {
+        if (!isAllowedMethod(method) && isNotAllowedMethod(method) && path !== "/echo") {
           socket.write(
             `HTTP/1.1 405 Method Not Allowed\r\nAllow: ${allowedMethods.join(", ")}\r\n\r\n`,
           );
@@ -309,10 +310,13 @@ export const createServer = () => {
         }
         socket.write("HTTP/1.1 200 OK\r\n");
         const body = bodies[path];
-        socket.write(`Content-Length: ${Buffer.byteLength(body)}\r\n`);
-        socket.write("\r\n");
+        let responseBody = body;
+        if (path === "/echo") {
+          responseBody = requestBody;
+        }
+        socket.write(`Content-Length: ${Buffer.byteLength(responseBody)}\r\n\r\n`);
         if (method !== "HEAD") {
-          socket.write(body);
+          socket.write(responseBody);
         }
         socket.end();
       }

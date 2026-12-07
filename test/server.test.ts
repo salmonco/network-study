@@ -96,7 +96,7 @@ describe("HTTP Server - 요청 헤더 검증", () => {
   });
 
   it.each(["POST", "PUT", "DELETE"])(
-    "%s 메서드로 요청하면 405 Method Not Allowed로 응답한다",
+    "/hello에 %s 메서드로 요청하면 405 Method Not Allowed로 응답한다",
     async (method) => {
       await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
       const { port } = server?.address() as AddressInfo;
@@ -1029,6 +1029,16 @@ describe("HTTP Server - 요청 본문 읽기", () => {
       "lo",
     ]);
     expect(snapshots[0]).toBe("");
+    expect(response).toBe("HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello");
+  });
+
+  it("POST /echo는 받은 본문을 그대로 돌려준다", async () => {
+    await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+    const { port } = server?.address() as AddressInfo;
+    const response = await sendRaw(
+      port,
+      "POST /echo HTTP/1.1\r\nHost: localhost\r\nContent-Length: 5\r\n\r\nhello",
+    );
     expect(response).toBe("HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello");
   });
 });
