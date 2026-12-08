@@ -313,10 +313,10 @@ export const createServer = () => {
       }
       const requestBody = buffer.subarray(headerEnd + 4);
       const contentLength = Number(contentLengthParts[0]);
-      if (Buffer.byteLength(requestBody) < contentLength) {
+      if (requestBody.length < contentLength) {
         return;
       }
-      const requestBodyBuffer = Buffer.from(requestBody).subarray(0, contentLength);
+      const requestBodyBuffer = requestBody.subarray(0, contentLength);
       socket.write("HTTP/1.1 200 OK\r\n");
       const body = bodies[path];
       let responseBody: string | Buffer = body;
