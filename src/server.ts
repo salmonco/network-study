@@ -319,7 +319,31 @@ export const createServer = () => {
       if (requestBody.length < contentLength) {
         return;
       }
-      const requestBodyBuffer = requestBody.subarray(0, contentLength);
+      let requestBodyBuffer: Buffer;
+      if (isChunkedOnly) {
+        const parts: Buffer[] = [];
+        let pos = headerEnd + 4;
+        while (true) {
+          const lineEnd = buffer.indexOf("\r\n", pos);
+          if (lineEnd === -1) {
+            return;
+          }
+          const size = parseInt(buffer.subarray(pos, lineEnd).toString(), 16);
+          const dataStart = lineEnd + 2;
+          const dataEnd = dataStart + size;
+          if (buffer.length < dataEnd + 2) {
+            return;
+          }
+          parts.push(buffer.subarray(dataStart, dataEnd));
+          pos = dataEnd + 2;
+          if (size === 0) {
+            break;
+          }
+        }
+        requestBodyBuffer = Buffer.concat(parts);
+      } else {
+        requestBodyBuffer = requestBody.subarray(0, contentLength);
+      }
       socket.write("HTTP/1.1 200 OK\r\n");
       const body = bodies[path];
       let responseBody: string | Buffer = body;
