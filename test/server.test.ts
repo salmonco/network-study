@@ -1,7 +1,7 @@
 import net, { type AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, expectTypeOf, it } from "vitest";
 import { createServer } from "../src/server.ts";
-import { sendRaw } from "./helpers/raw-client.ts";
+import { sendRaw, sendRawBytes } from "./helpers/raw-client.ts";
 import { sendChunks } from "./helpers/chunked-client.ts";
 
 describe("HTTP Server - 요청 헤더 검증", () => {
@@ -1060,5 +1060,21 @@ describe("HTTP Server - 요청 본문 읽기", () => {
       "POST /echo HTTP/1.1\r\nHost: localhost\r\nContent-Length: 3\r\n\r\nhello",
     );
     expect(response).toBe("HTTP/1.1 200 OK\r\nContent-Length: 3\r\n\r\nhel");
+  });
+
+  it("본문의 바이트를 UTF-8로 해석하지 않고 그대로 돌려준다", async () => {
+    await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+    const { port } = server?.address() as AddressInfo;
+    const body = Buffer.from([0xff, 0x00, 0xfe]);
+    const response = await sendRawBytes(
+      port,
+      Buffer.concat([
+        Buffer.from("POST /echo HTTP/1.1\r\nHost: localhost\r\nContent-Length: 3\r\n\r\n"),
+        body,
+      ]),
+    );
+    expect(response).toEqual(
+      Buffer.concat([Buffer.from("HTTP/1.1 200 OK\r\nContent-Length: 3\r\n\r\n"), body]),
+    );
   });
 });
