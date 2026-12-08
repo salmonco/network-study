@@ -328,7 +328,13 @@ export const createServer = () => {
           if (lineEnd === -1) {
             return;
           }
-          const size = parseInt(buffer.subarray(pos, lineEnd).toString(), 16);
+          const sizeLine = buffer.subarray(pos, lineEnd).toString();
+          if (!/^[0-9A-Fa-f]+$/.test(sizeLine)) {
+            socket.write(`HTTP/1.1 400 Bad Request\r\n\r\n`);
+            socket.end();
+            return;
+          }
+          const size = parseInt(sizeLine, 16);
           const dataStart = lineEnd + 2;
           const dataEnd = dataStart + size;
           if (buffer.length < dataEnd + 2) {
