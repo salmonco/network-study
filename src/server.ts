@@ -250,7 +250,10 @@ export const createServer = () => {
         socket.end();
         return;
       }
-      if (transferEncodingFieldValues.length > 0) {
+      const isChunkedOnly =
+        transferEncodingPartsWithoutParameter.length === 1 &&
+        transferEncodingPartsWithoutParameter[0] === "CHUNKED";
+      if (transferEncodingFieldValues.length > 0 && !isChunkedOnly) {
         socket.write(`HTTP/1.1 501 Not Implemented\r\n\r\n`);
         socket.end();
         return;

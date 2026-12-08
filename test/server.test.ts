@@ -711,15 +711,16 @@ describe("HTTP Server - 요청 헤더 검증", () => {
   });
 
   it.each(["chunked", "Chunked", "CHUNKED"])(
-    "chunked 전송 코딩은 아직 지원하지 않으므로 %j 요청은 501 Not Implemented로 응답한다",
+    "코딩 이름의 대소문자와 상관없이 Transfer-Encoding: %j 요청은 200으로 응답한다",
     async (value) => {
       await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
       const { port } = server?.address() as AddressInfo;
       const response = await sendRaw(
         port,
-        `GET /hello HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: ${value}\r\n\r\n`,
+        `GET /hello HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: ${value}\r\n\r\n` +
+          "0\r\n\r\n",
       );
-      expect(response).toBe("HTTP/1.1 501 Not Implemented\r\n\r\n");
+      expect(response).toBe("HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello");
     },
   );
 
@@ -788,7 +789,21 @@ describe("HTTP Server - 요청 헤더 검증", () => {
     },
   );
 
-  it.each(["chunked,", ", chunked", "gzip,, chunked", "gzip, chunked ,"])(
+  it.each(["chunked,", ", chunked", "chunked, ,", "chunked ,  ,"])(
+    "Transfer-Encoding의 빈 리스트 요소와 공백만 있는 요소는 무시하므로 %j 요청은 200으로 응답한다",
+    async (value) => {
+      await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+      const { port } = server?.address() as AddressInfo;
+      const response = await sendRaw(
+        port,
+        `GET /hello HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: ${value}\r\n\r\n` +
+          "0\r\n\r\n",
+      );
+      expect(response).toBe("HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello");
+    },
+  );
+
+  it.each(["gzip,, chunked", "gzip, chunked ,"])(
     "Transfer-Encoding의 빈 리스트 요소는 무시하는 %j 요청은 501 Not Implemented로 응답한다",
     async (value) => {
       await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
@@ -801,7 +816,7 @@ describe("HTTP Server - 요청 헤더 검증", () => {
     },
   );
 
-  it.each(["chunked, ,", "chunked ,  ,", "gzip, , chunked"])(
+  it.each(["gzip, , chunked"])(
     "공백만 있는 빈 리스트 요소도 무시하는 %j 요청은 501 Not Implemented로 응답한다",
     async (value) => {
       await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
