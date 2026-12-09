@@ -1132,4 +1132,18 @@ describe("HTTP Server - 요청 본문 읽기", () => {
       expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
     },
   );
+
+  it("chunked 본문 뒤에 trailer가 있어도 본문을 디코딩해서 돌려준다", async () => {
+    await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+    const { port } = server?.address() as AddressInfo;
+    const response = await sendRaw(
+      port,
+      "POST /echo HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: chunked\r\n\r\n" +
+        "5\r\nhello\r\n" +
+        "0\r\n" +
+        "X-Foo: bar\r\n" +
+        "\r\n",
+    );
+    expect(response).toBe("HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello");
+  });
 });
