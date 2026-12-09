@@ -346,10 +346,14 @@ export const createServer = () => {
             return;
           }
           parts.push(buffer.subarray(dataStart, dataEnd));
-          pos = dataEnd + 2;
           if (size === 0) {
-            break;
+            const trailer = buffer.subarray(pos);
+            if (trailer.includes("\r\n\r\n")) {
+              break;
+            }
+            return;
           }
+          pos = dataEnd + 2;
         }
         requestBodyBuffer = Buffer.concat(parts);
       } else {

@@ -1146,4 +1146,18 @@ describe("HTTP Server - 요청 본문 읽기", () => {
     );
     expect(response).toBe("HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello");
   });
+
+  it("trailer 끝의 빈 줄이 오기 전엔 응답하지 않는다", async () => {
+    await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+    const { port } = server?.address() as AddressInfo;
+    const { snapshots, response } = await sendChunks(port, [
+      "POST /echo HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: chunked\r\n\r\n" +
+        "5\r\nhello\r\n" +
+        "0\r\n" +
+        "X-Foo: bar\r\n",
+      "\r\n",
+    ]);
+    expect(snapshots[0]).toBe("");
+    expect(response).toBe("HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello");
+  });
 });
