@@ -1118,4 +1118,18 @@ describe("HTTP Server - 요청 본문 읽기", () => {
       expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
     },
   );
+
+  it.each(["helloXX", "hello\n", "hellox\r\n"])(
+    "chunk 데이터 뒤에 CRLF가 없는 %j 요청은 400 Bad Request로 응답한다",
+    async (data) => {
+      await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+      const { port } = server?.address() as AddressInfo;
+      const response = await sendRaw(
+        port,
+        "POST /echo HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: chunked\r\n\r\n" +
+          `5\r\n${data}0\r\n\r\n`,
+      );
+      expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+    },
+  );
 });

@@ -340,6 +340,11 @@ export const createServer = () => {
           if (buffer.length < dataEnd + 2) {
             return;
           }
+          if (buffer[dataEnd] !== 0x0d || buffer[dataEnd + 1] !== 0x0a) {
+            socket.write(`HTTP/1.1 400 Bad Request\r\n\r\n`);
+            socket.end();
+            return;
+          }
           parts.push(buffer.subarray(dataStart, dataEnd));
           pos = dataEnd + 2;
           if (size === 0) {
