@@ -1192,4 +1192,19 @@ describe("HTTP Server - 요청 본문 읽기", () => {
       expect(response).toBe("HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello");
     },
   );
+
+  it.each(["5;", "5;=bar", "5;foo=", '5;foo="unterminated', "5;fo o=bar", "5;foo=b@r"])(
+    "chunk 확장이 %j처럼 잘못된 형식이면 400 Bad Request로 응답한다",
+    async (sizeLine) => {
+      await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+      const { port } = server?.address() as AddressInfo;
+      const response = await sendRaw(
+        port,
+        "POST /echo HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: chunked\r\n\r\n" +
+          `${sizeLine}\r\nhello\r\n` +
+          "0\r\n\r\n",
+      );
+      expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+    },
+  );
 });

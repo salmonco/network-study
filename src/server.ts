@@ -163,23 +163,18 @@ const isValidHeaderList = (headerList: (HeaderField | undefined)[]) =>
   headerList.every((v) => !v?.value.includes("\r") && !v?.value.includes("\n")) &&
   headerList.every((v) => v !== undefined && !controlCharPattern.test(v.value));
 
-const parseParameter = (parts: string[]) =>
-  parts
-    .filter((v) => v.includes(";"))
-    .flatMap((v) =>
-      splitOutsideQuotes(v, ";")
-        .slice(1)
-        .map((v) => v.trim() ?? ""),
-    );
+const parseParameter = (part: string) =>
+  splitOutsideQuotes(part, ";")
+    .slice(1)
+    .map((v) => v.trim() ?? "");
+
+const parseParameters = (parts: string[]) =>
+  parts.filter((v) => v.includes(";")).flatMap((v) => parseParameter(v));
 
 const isValidParameters = (parameters: string[]) => {
   const names = parameters.map((v) => v.split("=")[0]?.trim() ?? "");
   const values = parameters.map((v) => v.slice(v.indexOf("=") + 1)?.trim() ?? "");
-  return (
-    parameters.every((v) => v.includes("=")) &&
-    names.every((v) => isToken(v)) &&
-    values.every((v) => isToken(v) || isQuotedString(v))
-  );
+  return names.every((v) => isToken(v)) && values.every((v) => isToken(v) || isQuotedString(v));
 };
 
 export const createServer = () => {
@@ -240,7 +235,7 @@ export const createServer = () => {
       const transferEncodingPartsWithoutParameter = transferEncodingParts.map(
         (v) => splitOutsideQuotes(v, ";")[0]?.trim() ?? "",
       );
-      const transferEncodingPartsParameters = parseParameter(transferEncodingParts);
+      const transferEncodingPartsParameters = parseParameters(transferEncodingParts);
 
       if (
         (contentLengthFieldValues.length > 0 && transferEncodingFieldValues.length > 0) ||
@@ -250,7 +245,8 @@ export const createServer = () => {
           (transferEncodingParts.at(-1) !== "CHUNKED" || httpVersion === "HTTP/1.0")) ||
         transferEncodingPartsWithoutParameter.filter((v) => v === "CHUNKED").length > 1 ||
         transferEncodingPartsWithoutParameter.some((v) => !isToken(v)) ||
-        !isValidParameters(transferEncodingPartsParameters)
+        !isValidParameters(transferEncodingPartsParameters) ||
+        transferEncodingPartsParameters.some((v) => !v.includes("="))
       ) {
         socket.write(`HTTP/1.1 400 Bad Request\r\n\r\n`);
         socket.end();
@@ -334,8 +330,15 @@ export const createServer = () => {
           if (lineEnd === -1) {
             return;
           }
-          const sizeLine = buffer.subarray(pos, lineEnd).toString().split(";")[0]?.trim() ?? "";
-          if (!/^[0-9A-Fa-f]+$/.test(sizeLine)) {
+          const sizeLine = buffer.subarray(pos, lineEnd).toString();
+          const parameters = parseParameter(sizeLine);
+          if (!isValidParameters(parameters)) {
+            socket.write(`HTTP/1.1 400 Bad Request\r\n\r\n`);
+            socket.end();
+            return;
+          }
+          const sizeWithoutParameter = sizeLine.split(";")[0]?.trim() ?? "";
+          if (!/^[0-9A-Fa-f]+$/.test(sizeWithoutParameter)) {
             socket.write(`HTTP/1.1 400 Bad Request\r\n\r\n`);
             socket.end();
             return;
