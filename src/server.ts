@@ -328,7 +328,7 @@ export const createServer = () => {
           if (lineEnd === -1) {
             return;
           }
-          const sizeLine = buffer.subarray(pos, lineEnd).toString();
+          const sizeLine = buffer.subarray(pos, lineEnd).toString().split(";")[0]?.trim() ?? "";
           if (!/^[0-9A-Fa-f]+$/.test(sizeLine)) {
             socket.write(`HTTP/1.1 400 Bad Request\r\n\r\n`);
             socket.end();
