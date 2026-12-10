@@ -159,10 +159,9 @@ const splitOutsideQuotes = (s: string, separator: string) => {
 };
 
 const isValidHeaderList = (headerList: (HeaderField | undefined)[]) =>
-  headerList.some((v) => v === undefined || !isToken(v.name)) ||
-  headerList.some((v) => v?.value.includes("\r")) ||
-  headerList.some((v) => v?.value.includes("\n")) ||
-  headerList.some((v) => v !== undefined && controlCharPattern.test(v.value));
+  headerList.every((v) => v !== undefined && isToken(v.name)) &&
+  headerList.every((v) => !v?.value.includes("\r") && !v?.value.includes("\n")) &&
+  headerList.every((v) => v !== undefined && !controlCharPattern.test(v.value));
 
 export const createServer = () => {
   return net.createServer((socket) => {
@@ -200,7 +199,7 @@ export const createServer = () => {
         socket.end();
         return;
       }
-      if (isValidHeaderList(headerList)) {
+      if (!isValidHeaderList(headerList)) {
         socket.write("HTTP/1.1 400 Bad Request\r\n\r\n");
         socket.end();
         return;
@@ -358,7 +357,7 @@ export const createServer = () => {
                 .toString()
                 .split("\r\n")
                 .map((v) => parseHeaderLine(v));
-              if (isValidHeaderList(trailerHeaderList)) {
+              if (!isValidHeaderList(trailerHeaderList)) {
                 socket.write(`HTTP/1.1 400 Bad Request\r\n\r\n`);
                 socket.end();
                 return;
