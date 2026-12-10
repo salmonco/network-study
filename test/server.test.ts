@@ -1160,4 +1160,21 @@ describe("HTTP Server - 요청 본문 읽기", () => {
     expect(snapshots[0]).toBe("");
     expect(response).toBe("HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello");
   });
+
+  it.each(["no-colon", "bad name: value", ": empty-name", "X-Foo: a\x01b"])(
+    "trailer 줄이 %j처럼 잘못된 형식이면 400 Bad Request로 응답한다",
+    async (line) => {
+      await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+      const { port } = server?.address() as AddressInfo;
+      const response = await sendRaw(
+        port,
+        "POST /echo HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: chunked\r\n\r\n" +
+          "5\r\nhello\r\n" +
+          "0\r\n" +
+          `${line}\r\n` +
+          "\r\n",
+      );
+      expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+    },
+  );
 });

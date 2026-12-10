@@ -347,8 +347,26 @@ export const createServer = () => {
           }
           parts.push(buffer.subarray(dataStart, dataEnd));
           if (size === 0) {
-            const trailer = buffer.subarray(pos);
+            const trailer = buffer.subarray(dataStart);
+            if (trailer[0] === 0x0d && trailer[1] === 0x0a) {
+              break;
+            }
             if (trailer.includes("\r\n\r\n")) {
+              const trailerHeaderList = trailer
+                .subarray(0, trailer.indexOf("\r\n\r\n"))
+                .toString()
+                .split("\r\n")
+                .map((v) => parseHeaderLine(v));
+              if (
+                trailerHeaderList.some((v) => v === undefined || !isToken(v.name)) ||
+                trailerHeaderList.some((v) => v?.value.includes("\r")) ||
+                trailerHeaderList.some((v) => v?.value.includes("\n")) ||
+                trailerHeaderList.some((v) => v !== undefined && controlCharPattern.test(v.value))
+              ) {
+                socket.write(`HTTP/1.1 400 Bad Request\r\n\r\n`);
+                socket.end();
+                return;
+              }
               break;
             }
             return;
