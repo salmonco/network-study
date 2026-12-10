@@ -158,6 +158,12 @@ const splitOutsideQuotes = (s: string, separator: string) => {
   return parts;
 };
 
+const isValidHeaderList = (headerList: (HeaderField | undefined)[]) =>
+  headerList.some((v) => v === undefined || !isToken(v.name)) ||
+  headerList.some((v) => v?.value.includes("\r")) ||
+  headerList.some((v) => v?.value.includes("\n")) ||
+  headerList.some((v) => v !== undefined && controlCharPattern.test(v.value));
+
 export const createServer = () => {
   return net.createServer((socket) => {
     const chunks: Buffer[] = [];
@@ -194,12 +200,7 @@ export const createServer = () => {
         socket.end();
         return;
       }
-      if (
-        headerList.some((v) => v === undefined || !isToken(v.name)) ||
-        headerList.some((v) => v?.value.includes("\r")) ||
-        headerList.some((v) => v?.value.includes("\n")) ||
-        headerList.some((v) => v !== undefined && controlCharPattern.test(v.value))
-      ) {
+      if (isValidHeaderList(headerList)) {
         socket.write("HTTP/1.1 400 Bad Request\r\n\r\n");
         socket.end();
         return;
@@ -357,12 +358,7 @@ export const createServer = () => {
                 .toString()
                 .split("\r\n")
                 .map((v) => parseHeaderLine(v));
-              if (
-                trailerHeaderList.some((v) => v === undefined || !isToken(v.name)) ||
-                trailerHeaderList.some((v) => v?.value.includes("\r")) ||
-                trailerHeaderList.some((v) => v?.value.includes("\n")) ||
-                trailerHeaderList.some((v) => v !== undefined && controlCharPattern.test(v.value))
-              ) {
+              if (isValidHeaderList(trailerHeaderList)) {
                 socket.write(`HTTP/1.1 400 Bad Request\r\n\r\n`);
                 socket.end();
                 return;
