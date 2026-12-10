@@ -163,6 +163,25 @@ const isValidHeaderList = (headerList: (HeaderField | undefined)[]) =>
   headerList.every((v) => !v?.value.includes("\r") && !v?.value.includes("\n")) &&
   headerList.every((v) => v !== undefined && !controlCharPattern.test(v.value));
 
+const parseParameter = (parts: string[]) =>
+  parts
+    .filter((v) => v.includes(";"))
+    .flatMap((v) =>
+      splitOutsideQuotes(v, ";")
+        .slice(1)
+        .map((v) => v.trim() ?? ""),
+    );
+
+const isValidParameters = (parameters: string[]) => {
+  const names = parameters.map((v) => v.split("=")[0]?.trim() ?? "");
+  const values = parameters.map((v) => v.slice(v.indexOf("=") + 1)?.trim() ?? "");
+  return (
+    parameters.every((v) => v.includes("=")) &&
+    names.every((v) => isToken(v)) &&
+    values.every((v) => isToken(v) || isQuotedString(v))
+  );
+};
+
 export const createServer = () => {
   return net.createServer((socket) => {
     const chunks: Buffer[] = [];
@@ -221,19 +240,8 @@ export const createServer = () => {
       const transferEncodingPartsWithoutParameter = transferEncodingParts.map(
         (v) => splitOutsideQuotes(v, ";")[0]?.trim() ?? "",
       );
-      const transferEncodingPartsParameters = transferEncodingParts
-        .filter((v) => v.includes(";"))
-        .flatMap((v) =>
-          splitOutsideQuotes(v, ";")
-            .slice(1)
-            .map((v) => v.trim() ?? ""),
-        );
-      const transferEncodingPartsParameterNames = transferEncodingPartsParameters.map(
-        (v) => v.split("=")[0]?.trim() ?? "",
-      );
-      const transferEncodingPartsParameterValues = transferEncodingPartsParameters.map(
-        (v) => v.slice(v.indexOf("=") + 1)?.trim() ?? "",
-      );
+      const transferEncodingPartsParameters = parseParameter(transferEncodingParts);
+
       if (
         (contentLengthFieldValues.length > 0 && transferEncodingFieldValues.length > 0) ||
         new Set(contentLengthParts).size > 1 ||
@@ -242,9 +250,7 @@ export const createServer = () => {
           (transferEncodingParts.at(-1) !== "CHUNKED" || httpVersion === "HTTP/1.0")) ||
         transferEncodingPartsWithoutParameter.filter((v) => v === "CHUNKED").length > 1 ||
         transferEncodingPartsWithoutParameter.some((v) => !isToken(v)) ||
-        transferEncodingPartsParameters.some((v) => !v.includes("=")) ||
-        transferEncodingPartsParameterNames.some((v) => !isToken(v)) ||
-        transferEncodingPartsParameterValues.some((v) => !isToken(v) && !isQuotedString(v))
+        !isValidParameters(transferEncodingPartsParameters)
       ) {
         socket.write(`HTTP/1.1 400 Bad Request\r\n\r\n`);
         socket.end();
