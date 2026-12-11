@@ -4,7 +4,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 export type ChunkedResult = {
   /** snapshots[i] = i번째 조각을 보내고 delayMs만큼 기다린 시점까지 받은 응답 */
   snapshots: string[];
-  /** 서버가 연결을 닫을 때까지 받은 전체 응답 */
+  /** 연결이 닫힐 때까지 받은 전체 응답 */
   response: string;
 };
 
@@ -14,6 +14,9 @@ export type ChunkedResult = {
  *
  * 기다리는 이유: write를 연달아 호출하면 OS가 여러 조각을 하나로 합쳐 보낼 수 있다.
  * 그러면 서버가 data 이벤트를 한 번만 받아서, "나눠서 도착하는" 상황을 재현할 수 없다.
+ *
+ * 마지막 조각의 스냅샷까지 남긴 뒤 보내는 쪽을 닫는다(FIN). 서버가 응답 뒤에 연결을 유지해도(keep-alive)
+ * "더 보낼 요청이 없다"는 걸 알려서 서버가 연결을 닫게 한다.
  *
  * 서버가 중간에 연결을 닫으면 남은 조각은 보내지 않고, 그때까지의 결과로 resolve한다.
  */
@@ -30,6 +33,7 @@ export function sendChunks(port: number, chunks: string[], delayMs = 50): Promis
         await sleep(delayMs);
         snapshots.push(current());
       }
+      if (!socket.destroyed) socket.end();
       await closed;
       resolve({ snapshots, response: current() });
     });
