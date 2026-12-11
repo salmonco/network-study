@@ -396,6 +396,9 @@ export const createServer = () => {
         socket.write(responseBody);
       }
       chunks = [];
+      if (headerList.find((v) => v?.name === "CONNECTION")?.value === "close") {
+        socket.end();
+      }
     });
   });
 };
