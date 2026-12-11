@@ -337,8 +337,12 @@ export const createServer = () => {
             socket.end();
             return;
           }
-          const sizeWithoutParameter = sizeLine.split(";")[0]?.trim() ?? "";
-          if (!/^[0-9A-Fa-f]+$/.test(sizeWithoutParameter)) {
+          const sizeWithoutParameter = sizeLine.split(";")[0] ?? "";
+          const sizeWithoutParameterTrimRear =
+            parameters.length > 0
+              ? sizeWithoutParameter.replace(/[ \t]+$/, "")
+              : sizeWithoutParameter;
+          if (!/^[0-9A-Fa-f]+$/.test(sizeWithoutParameterTrimRear)) {
             socket.write(`HTTP/1.1 400 Bad Request\r\n\r\n`);
             socket.end();
             return;
