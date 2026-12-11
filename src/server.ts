@@ -179,7 +179,7 @@ const isValidParameters = (parameters: string[]) => {
 
 export const createServer = () => {
   return net.createServer((socket) => {
-    const chunks: Buffer[] = [];
+    let chunks: Buffer[] = [];
     socket.on("data", (chunk) => {
       chunks.push(chunk);
       const buffer = Buffer.concat(chunks);
@@ -395,7 +395,7 @@ export const createServer = () => {
       if (method !== "HEAD") {
         socket.write(responseBody);
       }
-      socket.end();
+      chunks = [];
     });
   });
 };

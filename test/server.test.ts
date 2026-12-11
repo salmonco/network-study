@@ -1234,4 +1234,18 @@ describe("HTTP Server - 요청 본문 읽기", () => {
     );
     expect(response).toBe("HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello");
   });
+
+  it("응답한 뒤에도 연결을 닫지 않고 같은 연결의 다음 요청에 응답한다", async () => {
+    await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+    const { port } = server?.address() as AddressInfo;
+    const { snapshots, response } = await sendChunks(port, [
+      "GET /hello HTTP/1.1\r\nHost: localhost\r\n\r\n",
+      "GET /hi-ko HTTP/1.1\r\nHost: localhost\r\n\r\n",
+    ]);
+    expect(snapshots[0]).toBe("HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello");
+    expect(response).toBe(
+      "HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello" +
+        "HTTP/1.1 200 OK\r\nContent-Length: 6\r\n\r\n안녕",
+    );
+  });
 });
