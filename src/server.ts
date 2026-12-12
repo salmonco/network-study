@@ -403,7 +403,7 @@ const handleBuffer = (socket: net.Socket, buffer: Buffer): Buffer | undefined =>
     socket.end();
     return;
   }
-  if (httpVersion === "HTTP/1.0") {
+  if (httpVersion === "HTTP/1.0" && !connectionParts.includes("KEEP-ALIVE")) {
     socket.end();
     return;
   }
