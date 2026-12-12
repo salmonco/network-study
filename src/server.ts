@@ -177,227 +177,242 @@ const isValidParameters = (parameters: string[]) => {
   return names.every((v) => isToken(v)) && values.every((v) => isToken(v) || isQuotedString(v));
 };
 
+const handleBuffer = (socket: net.Socket, buffer: Buffer): Buffer | undefined => {
+  let offset = 0;
+  while (buffer[offset] === 0x0d && buffer[offset + 1] === 0x0a) {
+    offset += 2;
+  }
+  const headerEnd = buffer.indexOf("\r\n\r\n", offset);
+  if (headerEnd === -1) {
+    return;
+  }
+  const requestHeader = buffer.subarray(offset, headerEnd).toString();
+  const [requestLine, ...additionalRequestArr] = requestHeader.split("\r\n");
+  const tokens = (requestLine ?? "").split(" ");
+  if (tokens.length !== 3) {
+    socket.write("HTTP/1.1 400 Bad Request\r\n\r\n");
+    socket.end();
+    return;
+  }
+  const [method, requestTarget, httpVersion] = tokens;
+  const headerList = additionalRequestArr.map(parseHeaderLine);
+  const hostFieldValues = headerList.flatMap((v) => (v?.name === "HOST" ? [v.value] : []));
+  if (httpVersion !== "HTTP/1.0" && hostFieldValues.length !== 1) {
+    socket.write("HTTP/1.1 400 Bad Request\r\n\r\n");
+    socket.end();
+    return;
+  }
+  const [hostFieldValue] = hostFieldValues;
+  if (hostFieldValue !== undefined && !isValidHostFieldValue(hostFieldValue)) {
+    socket.write("HTTP/1.1 400 Bad Request\r\n\r\n");
+    socket.end();
+    return;
+  }
+  if (!isValidHeaderList(headerList)) {
+    socket.write("HTTP/1.1 400 Bad Request\r\n\r\n");
+    socket.end();
+    return;
+  }
+  const contentLengthFieldValues = headerList.flatMap((v) =>
+    v?.name === "CONTENT-LENGTH" ? [v.value] : [],
+  );
+  const contentLengthParts = contentLengthFieldValues.flatMap((v) =>
+    v.split(",").map((p) => p.trim()),
+  );
+  const transferEncodingFieldValues = headerList.flatMap((v) =>
+    v?.name === "TRANSFER-ENCODING" ? [v.value] : [],
+  );
+  const transferEncodingParts = transferEncodingFieldValues.flatMap((v) =>
+    splitOutsideQuotes(v, ",")
+      .filter((n) => n.trim() !== "")
+      .map((p) => p.trim().toUpperCase()),
+  );
+  const transferEncodingPartsWithoutParameter = transferEncodingParts.map(
+    (v) => splitOutsideQuotes(v, ";")[0]?.trim() ?? "",
+  );
+  const transferEncodingPartsParameters = parseParameters(transferEncodingParts);
+
+  if (
+    (contentLengthFieldValues.length > 0 && transferEncodingFieldValues.length > 0) ||
+    new Set(contentLengthParts).size > 1 ||
+    contentLengthParts.some((v) => !/^\d+$/.test(v)) ||
+    (transferEncodingFieldValues.length > 0 &&
+      (transferEncodingParts.at(-1) !== "CHUNKED" || httpVersion === "HTTP/1.0")) ||
+    transferEncodingPartsWithoutParameter.filter((v) => v === "CHUNKED").length > 1 ||
+    transferEncodingPartsWithoutParameter.some((v) => !isToken(v)) ||
+    !isValidParameters(transferEncodingPartsParameters) ||
+    transferEncodingPartsParameters.some((v) => !v.includes("="))
+  ) {
+    socket.write(`HTTP/1.1 400 Bad Request\r\n\r\n`);
+    socket.end();
+    return;
+  }
+  const isChunkedOnly =
+    transferEncodingPartsWithoutParameter.length === 1 &&
+    transferEncodingPartsWithoutParameter[0] === "CHUNKED";
+  if (transferEncodingFieldValues.length > 0 && !isChunkedOnly) {
+    socket.write(`HTTP/1.1 501 Not Implemented\r\n\r\n`);
+    socket.end();
+    return;
+  }
+  if (httpVersion === undefined || !/^HTTP\/\d\.\d$/.test(httpVersion)) {
+    socket.write("HTTP/1.1 400 Bad Request\r\n\r\n");
+    socket.end();
+    return;
+  }
+  if (!isAllowedHttpVersion(httpVersion)) {
+    socket.write("HTTP/1.1 505 HTTP Version Not Supported\r\n\r\n");
+    socket.end();
+    return;
+  }
+  let parsedRequestTarget = requestTarget;
+  if (requestTarget !== undefined && isAbsoluteForm(requestTarget)) {
+    const { authority, rest } = splitAbsoluteForm(requestTarget);
+    if (!isValidUriAuthority(authority)) {
+      socket.write(`HTTP/1.1 400 Bad Request\r\n\r\n`);
+      socket.end();
+      return;
+    }
+    parsedRequestTarget = toOriginForm(rest);
+  }
+  if (
+    parsedRequestTarget !== undefined &&
+    (parsedRequestTarget.includes("#") || controlCharPattern.test(parsedRequestTarget))
+  ) {
+    socket.write(`HTTP/1.1 400 Bad Request\r\n\r\n`);
+    socket.end();
+    return;
+  }
+  const path = parsedRequestTarget?.split("?")[0];
+  if (!path?.startsWith("/")) {
+    socket.write(`HTTP/1.1 400 Bad Request\r\n\r\n`);
+    socket.end();
+    return;
+  }
+  if (method === undefined || !isToken(method)) {
+    socket.write(`HTTP/1.1 400 Bad Request\r\n\r\n`);
+    socket.end();
+    return;
+  }
+  if (!isAllowedMethod(method)) {
+    socket.write(`HTTP/1.1 501 Not Implemented\r\n\r\n`);
+    socket.end();
+    return;
+  }
+  if (isAllowedPath(path) && !isAllowedMethodPerPath(path, method)) {
+    socket.write(
+      `HTTP/1.1 405 Method Not Allowed\r\nAllow: ${allowedMethodPerPath[path].join(", ")}\r\n\r\n`,
+    );
+    socket.end();
+    return;
+  }
+  if (path === undefined || !isAllowedPath(path)) {
+    socket.write("HTTP/1.1 404 Not Found\r\n\r\n");
+    socket.end();
+    return;
+  }
+  const requestBody = buffer.subarray(headerEnd + 4);
+  const contentLength = Number(contentLengthParts[0] ?? 0);
+  if (requestBody.length < contentLength) {
+    return;
+  }
+  let requestBodyBuffer: Buffer;
+  let requestEnd: number = 0;
+  if (isChunkedOnly) {
+    const parts: Buffer[] = [];
+    let pos = headerEnd + 4;
+    while (true) {
+      const lineEnd = buffer.indexOf("\r\n", pos);
+      if (lineEnd === -1) {
+        return;
+      }
+      const sizeLine = buffer.subarray(pos, lineEnd).toString();
+      const parameters = parseParameter(sizeLine);
+      if (!isValidParameters(parameters)) {
+        socket.write(`HTTP/1.1 400 Bad Request\r\n\r\n`);
+        socket.end();
+        return;
+      }
+      const sizeWithoutParameter = sizeLine.split(";")[0] ?? "";
+      const sizeWithoutParameterTrimRear =
+        parameters.length > 0 ? sizeWithoutParameter.replace(/[ \t]+$/, "") : sizeWithoutParameter;
+      if (!/^[0-9A-Fa-f]+$/.test(sizeWithoutParameterTrimRear)) {
+        socket.write(`HTTP/1.1 400 Bad Request\r\n\r\n`);
+        socket.end();
+        return;
+      }
+      const size = parseInt(sizeLine, 16);
+      const dataStart = lineEnd + 2;
+      const dataEnd = dataStart + size;
+      if (buffer.length < dataEnd + 2) {
+        return;
+      }
+      if (size !== 0 && (buffer[dataEnd] !== 0x0d || buffer[dataEnd + 1] !== 0x0a)) {
+        socket.write(`HTTP/1.1 400 Bad Request\r\n\r\n`);
+        socket.end();
+        return;
+      }
+      parts.push(buffer.subarray(dataStart, dataEnd));
+      if (size === 0) {
+        const trailer = buffer.subarray(dataStart);
+        if (trailer[0] === 0x0d && trailer[1] === 0x0a) {
+          requestEnd = dataStart + 2;
+          break;
+        }
+        if (trailer.includes("\r\n\r\n")) {
+          const trailerHeaderList = trailer
+            .subarray(0, trailer.indexOf("\r\n\r\n"))
+            .toString()
+            .split("\r\n")
+            .map((v) => parseHeaderLine(v));
+          if (!isValidHeaderList(trailerHeaderList)) {
+            socket.write(`HTTP/1.1 400 Bad Request\r\n\r\n`);
+            socket.end();
+            return;
+          }
+          requestEnd = dataStart + trailer.indexOf("\r\n\r\n") + 4;
+          break;
+        }
+        return;
+      }
+      pos = dataEnd + 2;
+    }
+    requestBodyBuffer = Buffer.concat(parts);
+  } else {
+    requestBodyBuffer = requestBody.subarray(0, contentLength);
+    requestEnd = headerEnd + 4 + contentLength;
+  }
+  socket.write("HTTP/1.1 200 OK\r\n");
+  const body = bodies[path];
+  let responseBody: string | Buffer = body;
+  if (path === "/echo") {
+    responseBody = requestBodyBuffer;
+  }
+  socket.write(`Content-Length: ${Buffer.byteLength(responseBody)}\r\n\r\n`);
+  if (method !== "HEAD") {
+    socket.write(responseBody);
+  }
+  if (headerList.find((v) => v?.name === "CONNECTION")?.value === "close") {
+    socket.end();
+    return;
+  }
+  return buffer.subarray(requestEnd);
+};
+
 export const createServer = () => {
   return net.createServer((socket) => {
     let chunks: Buffer[] = [];
     socket.on("data", (chunk) => {
       chunks.push(chunk);
-      const buffer = Buffer.concat(chunks);
-      let offset = 0;
-      while (buffer[offset] === 0x0d && buffer[offset + 1] === 0x0a) {
-        offset += 2;
-      }
-      const headerEnd = buffer.indexOf("\r\n\r\n", offset);
-      if (headerEnd === -1) {
-        return;
-      }
-      const requestHeader = buffer.subarray(offset, headerEnd).toString();
-      const [requestLine, ...additionalRequestArr] = requestHeader.split("\r\n");
-      const tokens = (requestLine ?? "").split(" ");
-      if (tokens.length !== 3) {
-        socket.write("HTTP/1.1 400 Bad Request\r\n\r\n");
-        socket.end();
-        return;
-      }
-      const [method, requestTarget, httpVersion] = tokens;
-      const headerList = additionalRequestArr.map(parseHeaderLine);
-      const hostFieldValues = headerList.flatMap((v) => (v?.name === "HOST" ? [v.value] : []));
-      if (httpVersion !== "HTTP/1.0" && hostFieldValues.length !== 1) {
-        socket.write("HTTP/1.1 400 Bad Request\r\n\r\n");
-        socket.end();
-        return;
-      }
-      const [hostFieldValue] = hostFieldValues;
-      if (hostFieldValue !== undefined && !isValidHostFieldValue(hostFieldValue)) {
-        socket.write("HTTP/1.1 400 Bad Request\r\n\r\n");
-        socket.end();
-        return;
-      }
-      if (!isValidHeaderList(headerList)) {
-        socket.write("HTTP/1.1 400 Bad Request\r\n\r\n");
-        socket.end();
-        return;
-      }
-      const contentLengthFieldValues = headerList.flatMap((v) =>
-        v?.name === "CONTENT-LENGTH" ? [v.value] : [],
-      );
-      const contentLengthParts = contentLengthFieldValues.flatMap((v) =>
-        v.split(",").map((p) => p.trim()),
-      );
-      const transferEncodingFieldValues = headerList.flatMap((v) =>
-        v?.name === "TRANSFER-ENCODING" ? [v.value] : [],
-      );
-      const transferEncodingParts = transferEncodingFieldValues.flatMap((v) =>
-        splitOutsideQuotes(v, ",")
-          .filter((n) => n.trim() !== "")
-          .map((p) => p.trim().toUpperCase()),
-      );
-      const transferEncodingPartsWithoutParameter = transferEncodingParts.map(
-        (v) => splitOutsideQuotes(v, ";")[0]?.trim() ?? "",
-      );
-      const transferEncodingPartsParameters = parseParameters(transferEncodingParts);
-
-      if (
-        (contentLengthFieldValues.length > 0 && transferEncodingFieldValues.length > 0) ||
-        new Set(contentLengthParts).size > 1 ||
-        contentLengthParts.some((v) => !/^\d+$/.test(v)) ||
-        (transferEncodingFieldValues.length > 0 &&
-          (transferEncodingParts.at(-1) !== "CHUNKED" || httpVersion === "HTTP/1.0")) ||
-        transferEncodingPartsWithoutParameter.filter((v) => v === "CHUNKED").length > 1 ||
-        transferEncodingPartsWithoutParameter.some((v) => !isToken(v)) ||
-        !isValidParameters(transferEncodingPartsParameters) ||
-        transferEncodingPartsParameters.some((v) => !v.includes("="))
-      ) {
-        socket.write(`HTTP/1.1 400 Bad Request\r\n\r\n`);
-        socket.end();
-        return;
-      }
-      const isChunkedOnly =
-        transferEncodingPartsWithoutParameter.length === 1 &&
-        transferEncodingPartsWithoutParameter[0] === "CHUNKED";
-      if (transferEncodingFieldValues.length > 0 && !isChunkedOnly) {
-        socket.write(`HTTP/1.1 501 Not Implemented\r\n\r\n`);
-        socket.end();
-        return;
-      }
-      if (httpVersion === undefined || !/^HTTP\/\d\.\d$/.test(httpVersion)) {
-        socket.write("HTTP/1.1 400 Bad Request\r\n\r\n");
-        socket.end();
-        return;
-      }
-      if (!isAllowedHttpVersion(httpVersion)) {
-        socket.write("HTTP/1.1 505 HTTP Version Not Supported\r\n\r\n");
-        socket.end();
-        return;
-      }
-      let parsedRequestTarget = requestTarget;
-      if (requestTarget !== undefined && isAbsoluteForm(requestTarget)) {
-        const { authority, rest } = splitAbsoluteForm(requestTarget);
-        if (!isValidUriAuthority(authority)) {
-          socket.write(`HTTP/1.1 400 Bad Request\r\n\r\n`);
-          socket.end();
-          return;
+      while (true) {
+        const rest = handleBuffer(socket, Buffer.concat(chunks));
+        if (rest === undefined) {
+          break;
         }
-        parsedRequestTarget = toOriginForm(rest);
-      }
-      if (
-        parsedRequestTarget !== undefined &&
-        (parsedRequestTarget.includes("#") || controlCharPattern.test(parsedRequestTarget))
-      ) {
-        socket.write(`HTTP/1.1 400 Bad Request\r\n\r\n`);
-        socket.end();
-        return;
-      }
-      const path = parsedRequestTarget?.split("?")[0];
-      if (!path?.startsWith("/")) {
-        socket.write(`HTTP/1.1 400 Bad Request\r\n\r\n`);
-        socket.end();
-        return;
-      }
-      if (method === undefined || !isToken(method)) {
-        socket.write(`HTTP/1.1 400 Bad Request\r\n\r\n`);
-        socket.end();
-        return;
-      }
-      if (!isAllowedMethod(method)) {
-        socket.write(`HTTP/1.1 501 Not Implemented\r\n\r\n`);
-        socket.end();
-        return;
-      }
-      if (isAllowedPath(path) && !isAllowedMethodPerPath(path, method)) {
-        socket.write(
-          `HTTP/1.1 405 Method Not Allowed\r\nAllow: ${allowedMethodPerPath[path].join(", ")}\r\n\r\n`,
-        );
-        socket.end();
-        return;
-      }
-      if (path === undefined || !isAllowedPath(path)) {
-        socket.write("HTTP/1.1 404 Not Found\r\n\r\n");
-        socket.end();
-        return;
-      }
-      const requestBody = buffer.subarray(headerEnd + 4);
-      const contentLength = Number(contentLengthParts[0]);
-      if (requestBody.length < contentLength) {
-        return;
-      }
-      let requestBodyBuffer: Buffer;
-      if (isChunkedOnly) {
-        const parts: Buffer[] = [];
-        let pos = headerEnd + 4;
-        while (true) {
-          const lineEnd = buffer.indexOf("\r\n", pos);
-          if (lineEnd === -1) {
-            return;
-          }
-          const sizeLine = buffer.subarray(pos, lineEnd).toString();
-          const parameters = parseParameter(sizeLine);
-          if (!isValidParameters(parameters)) {
-            socket.write(`HTTP/1.1 400 Bad Request\r\n\r\n`);
-            socket.end();
-            return;
-          }
-          const sizeWithoutParameter = sizeLine.split(";")[0] ?? "";
-          const sizeWithoutParameterTrimRear =
-            parameters.length > 0
-              ? sizeWithoutParameter.replace(/[ \t]+$/, "")
-              : sizeWithoutParameter;
-          if (!/^[0-9A-Fa-f]+$/.test(sizeWithoutParameterTrimRear)) {
-            socket.write(`HTTP/1.1 400 Bad Request\r\n\r\n`);
-            socket.end();
-            return;
-          }
-          const size = parseInt(sizeLine, 16);
-          const dataStart = lineEnd + 2;
-          const dataEnd = dataStart + size;
-          if (buffer.length < dataEnd + 2) {
-            return;
-          }
-          if (size !== 0 && (buffer[dataEnd] !== 0x0d || buffer[dataEnd + 1] !== 0x0a)) {
-            socket.write(`HTTP/1.1 400 Bad Request\r\n\r\n`);
-            socket.end();
-            return;
-          }
-          parts.push(buffer.subarray(dataStart, dataEnd));
-          if (size === 0) {
-            const trailer = buffer.subarray(dataStart);
-            if (trailer[0] === 0x0d && trailer[1] === 0x0a) {
-              break;
-            }
-            if (trailer.includes("\r\n\r\n")) {
-              const trailerHeaderList = trailer
-                .subarray(0, trailer.indexOf("\r\n\r\n"))
-                .toString()
-                .split("\r\n")
-                .map((v) => parseHeaderLine(v));
-              if (!isValidHeaderList(trailerHeaderList)) {
-                socket.write(`HTTP/1.1 400 Bad Request\r\n\r\n`);
-                socket.end();
-                return;
-              }
-              break;
-            }
-            return;
-          }
-          pos = dataEnd + 2;
+        chunks = [rest];
+        if (rest.length === 0) {
+          break;
         }
-        requestBodyBuffer = Buffer.concat(parts);
-      } else {
-        requestBodyBuffer = requestBody.subarray(0, contentLength);
-      }
-      socket.write("HTTP/1.1 200 OK\r\n");
-      const body = bodies[path];
-      let responseBody: string | Buffer = body;
-      if (path === "/echo") {
-        responseBody = requestBodyBuffer;
-      }
-      socket.write(`Content-Length: ${Buffer.byteLength(responseBody)}\r\n\r\n`);
-      if (method !== "HEAD") {
-        socket.write(responseBody);
-      }
-      chunks = [];
-      if (headerList.find((v) => v?.name === "CONNECTION")?.value === "close") {
-        socket.end();
       }
     });
   });
