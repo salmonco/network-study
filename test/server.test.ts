@@ -1272,4 +1272,14 @@ describe("HTTP Server - 요청 본문 읽기", () => {
         "HTTP/1.1 200 OK\r\nContent-Length: 6\r\n\r\n안녕",
     );
   });
+
+  it("Connection 값이 대소문자가 달라도 close면 응답한 뒤 연결을 닫는다", async () => {
+    await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+    const { port } = server?.address() as AddressInfo;
+    const { response } = await sendChunks(port, [
+      "GET /hello HTTP/1.1\r\nHost: localhost\r\nConnection: Close\r\n\r\n",
+      "GET /hi-ko HTTP/1.1\r\nHost: localhost\r\n\r\n",
+    ]);
+    expect(response).toBe("HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello");
+  });
 });

@@ -121,7 +121,10 @@ const parseHeaderLine = (line: string): HeaderField | undefined => {
   }
   return {
     name: line.slice(0, colonIndex).toUpperCase(),
-    value: line.slice(colonIndex + 1).replace(/^[ \t]+|[ \t]+$/g, ""),
+    value: line
+      .slice(colonIndex + 1)
+      .replace(/^[ \t]+|[ \t]+$/g, "")
+      .toUpperCase(),
   };
 };
 
@@ -392,7 +395,7 @@ const handleBuffer = (socket: net.Socket, buffer: Buffer): Buffer | undefined =>
   if (method !== "HEAD") {
     socket.write(responseBody);
   }
-  if (headerList.find((v) => v?.name === "CONNECTION")?.value === "close") {
+  if (headerList.find((v) => v?.name === "CONNECTION")?.value === "CLOSE") {
     socket.end();
     return;
   }
