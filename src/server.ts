@@ -395,7 +395,11 @@ const handleBuffer = (socket: net.Socket, buffer: Buffer): Buffer | undefined =>
   if (method !== "HEAD") {
     socket.write(responseBody);
   }
-  if (headerList.find((v) => v?.name === "CONNECTION")?.value === "CLOSE") {
+  const connectionFieldValues = headerList.flatMap((v) =>
+    v?.name === "CONNECTION" ? [v.value] : [],
+  );
+  const connectionParts = connectionFieldValues.flatMap((v) => v.split(",").map((p) => p.trim()));
+  if (connectionParts.includes("CLOSE")) {
     socket.end();
     return;
   }
