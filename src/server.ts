@@ -403,6 +403,10 @@ const handleBuffer = (socket: net.Socket, buffer: Buffer): Buffer | undefined =>
     socket.end();
     return;
   }
+  if (httpVersion === "HTTP/1.0") {
+    socket.end();
+    return;
+  }
   return buffer.subarray(requestEnd);
 };
 
