@@ -391,14 +391,18 @@ const handleBuffer = (socket: net.Socket, buffer: Buffer): Buffer | undefined =>
   if (path === "/echo") {
     responseBody = requestBodyBuffer;
   }
-  socket.write(`Content-Length: ${Buffer.byteLength(responseBody)}\r\n\r\n`);
-  if (method !== "HEAD") {
-    socket.write(responseBody);
-  }
   const connectionFieldValues = headerList.flatMap((v) =>
     v?.name === "CONNECTION" ? [v.value] : [],
   );
   const connectionParts = connectionFieldValues.flatMap((v) => v.split(",").map((p) => p.trim()));
+  socket.write(`Content-Length: ${Buffer.byteLength(responseBody)}\r\n`);
+  if (httpVersion === "HTTP/1.0" && connectionParts.includes("KEEP-ALIVE")) {
+    socket.write(`Connection: keep-alive\r\n`);
+  }
+  socket.write("\r\n");
+  if (method !== "HEAD") {
+    socket.write(responseBody);
+  }
   if (connectionParts.includes("CLOSE")) {
     socket.end();
     return;

@@ -1311,8 +1311,19 @@ describe("HTTP Server - 요청 본문 읽기", () => {
       "GET /hi-ko HTTP/1.0\r\n\r\n",
     ]);
     expect(response).toBe(
-      "HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello" +
+      "HTTP/1.1 200 OK\r\nContent-Length: 5\r\nConnection: keep-alive\r\n\r\nhello" +
         "HTTP/1.1 200 OK\r\nContent-Length: 6\r\n\r\n안녕",
+    );
+  });
+
+  it("HTTP/1.0 keep-alive 요청에는 응답에 Connection: keep-alive를 넣는다", async () => {
+    await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+    const { port } = server?.address() as AddressInfo;
+    const { response } = await sendChunks(port, [
+      "GET /hello HTTP/1.0\r\nConnection: keep-alive\r\n\r\n",
+    ]);
+    expect(response).toBe(
+      "HTTP/1.1 200 OK\r\nContent-Length: 5\r\nConnection: keep-alive\r\n\r\nhello",
     );
   });
 });
