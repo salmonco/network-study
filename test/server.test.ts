@@ -1256,7 +1256,7 @@ describe("HTTP Server - 요청 본문 읽기", () => {
       "GET /hello HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n",
       "GET /hi-ko HTTP/1.1\r\nHost: localhost\r\n\r\n",
     ]);
-    expect(response).toBe("HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello");
+    expect(response).toBe("HTTP/1.1 200 OK\r\nContent-Length: 5\r\nConnection: close\r\n\r\nhello");
   });
 
   it("요청 두 개가 한 번에 도착해도 순서대로 둘 다 응답한다", async () => {
@@ -1280,7 +1280,7 @@ describe("HTTP Server - 요청 본문 읽기", () => {
       "GET /hello HTTP/1.1\r\nHost: localhost\r\nConnection: Close\r\n\r\n",
       "GET /hi-ko HTTP/1.1\r\nHost: localhost\r\n\r\n",
     ]);
-    expect(response).toBe("HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello");
+    expect(response).toBe("HTTP/1.1 200 OK\r\nContent-Length: 5\r\nConnection: close\r\n\r\nhello");
   });
 
   it("Connection 값이 쉼표 목록이어도 close가 있으면 응답한 뒤 연결을 닫는다", async () => {
@@ -1290,7 +1290,7 @@ describe("HTTP Server - 요청 본문 읽기", () => {
       "GET /hello HTTP/1.1\r\nHost: localhost\r\nConnection: keep-alive, close\r\n\r\n",
       "GET /hi-ko HTTP/1.1\r\nHost: localhost\r\n\r\n",
     ]);
-    expect(response).toBe("HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello");
+    expect(response).toBe("HTTP/1.1 200 OK\r\nContent-Length: 5\r\nConnection: close\r\n\r\nhello");
   });
 
   it("HTTP/1.0 요청에는 응답한 뒤 연결을 닫는다", async () => {
@@ -1325,5 +1325,14 @@ describe("HTTP Server - 요청 본문 읽기", () => {
     expect(response).toBe(
       "HTTP/1.1 200 OK\r\nContent-Length: 5\r\nConnection: keep-alive\r\n\r\nhello",
     );
+  });
+
+  it("Connection: close 요청에는 응답에 Connection: close를 넣는다", async () => {
+    await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+    const { port } = server?.address() as AddressInfo;
+    const { response } = await sendChunks(port, [
+      "GET /hello HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n",
+    ]);
+    expect(response).toBe("HTTP/1.1 200 OK\r\nContent-Length: 5\r\nConnection: close\r\n\r\nhello");
   });
 });

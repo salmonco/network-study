@@ -399,6 +399,9 @@ const handleBuffer = (socket: net.Socket, buffer: Buffer): Buffer | undefined =>
   if (httpVersion === "HTTP/1.0" && connectionParts.includes("KEEP-ALIVE")) {
     socket.write(`Connection: keep-alive\r\n`);
   }
+  if (connectionParts.includes("CLOSE")) {
+    socket.write(`Connection: close\r\n`);
+  }
   socket.write("\r\n");
   if (method !== "HEAD") {
     socket.write(responseBody);
