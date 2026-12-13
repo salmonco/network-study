@@ -396,11 +396,10 @@ const handleBuffer = (socket: net.Socket, buffer: Buffer): Buffer | undefined =>
   );
   const connectionParts = connectionFieldValues.flatMap((v) => v.split(",").map((p) => p.trim()));
   socket.write(`Content-Length: ${Buffer.byteLength(responseBody)}\r\n`);
-  if (httpVersion === "HTTP/1.0" && connectionParts.includes("KEEP-ALIVE")) {
-    socket.write(`Connection: keep-alive\r\n`);
-  }
   if (connectionParts.includes("CLOSE")) {
     socket.write(`Connection: close\r\n`);
+  } else if (httpVersion === "HTTP/1.0" && connectionParts.includes("KEEP-ALIVE")) {
+    socket.write(`Connection: keep-alive\r\n`);
   }
   socket.write("\r\n");
   if (method !== "HEAD") {
