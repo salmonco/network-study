@@ -136,7 +136,7 @@ describe("HTTP Server - 요청 헤더 검증", () => {
     await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
     const { port } = server?.address() as AddressInfo;
     const response = await sendRaw(port, request);
-    expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+    expect(response).toBe("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
   });
 
   it.each(["HTTP/2.0", "HTTP/3.0"])(
@@ -145,7 +145,7 @@ describe("HTTP Server - 요청 헤더 검증", () => {
       await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
       const { port } = server?.address() as AddressInfo;
       const response = await sendRaw(port, `GET /hello ${version}\r\nHost: localhost\r\n\r\n`);
-      expect(response).toBe("HTTP/1.1 505 HTTP Version Not Supported\r\n\r\n");
+      expect(response).toBe("HTTP/1.1 505 HTTP Version Not Supported\r\nConnection: close\r\n\r\n");
     },
   );
 
@@ -153,7 +153,7 @@ describe("HTTP Server - 요청 헤더 검증", () => {
     await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
     const { port } = server?.address() as AddressInfo;
     const response = await sendRaw(port, "GET /hello HTTP/1.1\r\n\r\n");
-    expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+    expect(response).toBe("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
   });
 
   it("HTTP/1.0 요청은 Host 헤더가 없어도 200으로 응답한다", async () => {
@@ -186,7 +186,7 @@ describe("HTTP Server - 요청 헤더 검증", () => {
       await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
       const { port } = server?.address() as AddressInfo;
       const response = await sendRaw(port, `GET /hello HTTP/1.1\r\n${header}\r\n\r\n`);
-      expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+      expect(response).toBe("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
     },
   );
 
@@ -198,7 +198,7 @@ describe("HTTP Server - 요청 헤더 검증", () => {
     await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
     const { port } = server?.address() as AddressInfo;
     const response = await sendRaw(port, `GET /hello HTTP/1.1\r\n${headers}\r\n\r\n`);
-    expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+    expect(response).toBe("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
   });
 
   it.each(["Host: localhost\r\nAccept : */*", "Host: localhost\r\nUser-Agent\t: curl"])(
@@ -207,7 +207,7 @@ describe("HTTP Server - 요청 헤더 검증", () => {
       await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
       const { port } = server?.address() as AddressInfo;
       const response = await sendRaw(port, `GET /hello HTTP/1.1\r\n${headers}\r\n\r\n`);
-      expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+      expect(response).toBe("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
     },
   );
 
@@ -217,7 +217,7 @@ describe("HTTP Server - 요청 헤더 검증", () => {
       await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
       const { port } = server?.address() as AddressInfo;
       const response = await sendRaw(port, `GET /hello HTTP/1.1\r\n${headers}\r\n\r\n`);
-      expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+      expect(response).toBe("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
     },
   );
 
@@ -237,7 +237,7 @@ describe("HTTP Server - 요청 헤더 검증", () => {
       await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
       const { port } = server?.address() as AddressInfo;
       const response = await sendRaw(port, `GET /hello HTTP/1.1\r\n${headers}\r\n\r\n`);
-      expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+      expect(response).toBe("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
     },
   );
 
@@ -251,7 +251,7 @@ describe("HTTP Server - 요청 헤더 검증", () => {
       await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
       const { port } = server?.address() as AddressInfo;
       const response = await sendRaw(port, `GET /hello HTTP/1.1\r\n${headers}\r\n\r\n`);
-      expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+      expect(response).toBe("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
     },
   );
 
@@ -259,7 +259,7 @@ describe("HTTP Server - 요청 헤더 검증", () => {
     await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
     const { port } = server?.address() as AddressInfo;
     const response = await sendRaw(port, "GET /nope HTTP/1.1\r\n\r\n");
-    expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+    expect(response).toBe("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
   });
 
   it.each(["FOO", "get"])(
@@ -268,7 +268,7 @@ describe("HTTP Server - 요청 헤더 검증", () => {
       await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
       const { port } = server?.address() as AddressInfo;
       const response = await sendRaw(port, `${method} /hello HTTP/1.1\r\nHost: localhost\r\n\r\n`);
-      expect(response).toBe("HTTP/1.1 501 Not Implemented\r\n\r\n");
+      expect(response).toBe("HTTP/1.1 501 Not Implemented\r\nConnection: close\r\n\r\n");
     },
   );
 
@@ -278,7 +278,7 @@ describe("HTTP Server - 요청 헤더 검증", () => {
       await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
       const { port } = server?.address() as AddressInfo;
       const response = await sendRaw(port, `${method} /hello HTTP/1.1\r\nHost: localhost\r\n\r\n`);
-      expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+      expect(response).toBe("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
     },
   );
 
@@ -291,7 +291,7 @@ describe("HTTP Server - 요청 헤더 검증", () => {
         port,
         `${methodAndRequestTarget} HTTP/1.1\r\nHost: localhost\r\n\r\n`,
       );
-      expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+      expect(response).toBe("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
     },
   );
 
@@ -343,7 +343,7 @@ describe("HTTP Server - 요청 헤더 검증", () => {
         port,
         `GET ${requestTarget} HTTP/1.1\r\nHost: localhost\r\n\r\n`,
       );
-      expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+      expect(response).toBe("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
     },
   );
 
@@ -356,7 +356,7 @@ describe("HTTP Server - 요청 헤더 검증", () => {
         port,
         `GET ${requestTarget} HTTP/1.1\r\nHost: localhost\r\n\r\n`,
       );
-      expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+      expect(response).toBe("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
     },
   );
 
@@ -382,7 +382,7 @@ describe("HTTP Server - 요청 헤더 검증", () => {
         port,
         `GET ${requestTarget} HTTP/1.1\r\nHost: localhost\r\n\r\n`,
       );
-      expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+      expect(response).toBe("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
     },
   );
 
@@ -412,7 +412,7 @@ describe("HTTP Server - 요청 헤더 검증", () => {
         port,
         `GET ${requestTarget} HTTP/1.1\r\nHost: localhost\r\n\r\n`,
       );
-      expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+      expect(response).toBe("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
     },
   );
 
@@ -422,7 +422,7 @@ describe("HTTP Server - 요청 헤더 검증", () => {
       await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
       const { port } = server?.address() as AddressInfo;
       const response = await sendRaw(port, `GET /hello HTTP/1.1\r\nHost: ${host}\r\n\r\n`);
-      expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+      expect(response).toBe("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
     },
   );
 
@@ -440,7 +440,7 @@ describe("HTTP Server - 요청 헤더 검증", () => {
         port,
         `GET ${requestTarget} HTTP/1.1\r\nHost: localhost\r\n\r\n`,
       );
-      expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+      expect(response).toBe("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
     },
   );
 
@@ -453,7 +453,7 @@ describe("HTTP Server - 요청 헤더 검증", () => {
         port,
         `GET ${requestTarget} HTTP/1.1\r\nHost: localhost\r\n\r\n`,
       );
-      expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+      expect(response).toBe("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
     },
   );
 
@@ -463,7 +463,7 @@ describe("HTTP Server - 요청 헤더 검증", () => {
       await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
       const { port } = server?.address() as AddressInfo;
       const response = await sendRaw(port, `GET /hello HTTP/1.1\r\nHost: ${host}\r\n\r\n`);
-      expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+      expect(response).toBe("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
     },
   );
 
@@ -494,7 +494,7 @@ describe("HTTP Server - 요청 헤더 검증", () => {
         port,
         `GET /hello HTTP/1.1\r\nHost: localhost\r\n${header}\r\n\r\n`,
       );
-      expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+      expect(response).toBe("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
     },
   );
 
@@ -507,7 +507,7 @@ describe("HTTP Server - 요청 헤더 검증", () => {
         port,
         `GET /hello HTTP/1.1\r\nHost: localhost\r\n${header}\r\n\r\n`,
       );
-      expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+      expect(response).toBe("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
     },
   );
 
@@ -518,7 +518,7 @@ describe("HTTP Server - 요청 헤더 검증", () => {
       const { port } = server?.address() as AddressInfo;
       const headers = header.startsWith("Host") ? header : `Host: localhost\r\n${header}`;
       const response = await sendRaw(port, `GET /hello HTTP/1.1\r\n${headers}\r\n\r\n`);
-      expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+      expect(response).toBe("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
     },
   );
 
@@ -531,7 +531,7 @@ describe("HTTP Server - 요청 헤더 검증", () => {
         port,
         `GET /hello HTTP/1.1\r\nHost: localhost\r\n${header}\r\n\r\n`,
       );
-      expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+      expect(response).toBe("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
     },
   );
 
@@ -544,7 +544,7 @@ describe("HTTP Server - 요청 헤더 검증", () => {
         port,
         `GET /hello HTTP/1.1\r\nHost: localhost\r\n${header}\r\n\r\n`,
       );
-      expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+      expect(response).toBe("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
     },
   );
 
@@ -588,7 +588,7 @@ describe("HTTP Server - 요청 헤더 검증", () => {
       await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
       const { port } = server?.address() as AddressInfo;
       const response = await sendRaw(port, `GET ${target} HTTP/1.1\r\nHost: localhost\r\n\r\n`);
-      expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+      expect(response).toBe("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
     },
   );
 
@@ -606,7 +606,7 @@ describe("HTTP Server - 요청 헤더 검증", () => {
       port,
       `GET /hello HTTP/1.1\r\nHost: localhost\r\n${header}\r\n\r\n`,
     );
-    expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+    expect(response).toBe("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
   });
 
   it("Content-Length가 0이면 200으로 응답한다", async () => {
@@ -628,7 +628,7 @@ describe("HTTP Server - 요청 헤더 검증", () => {
         port,
         `${method} /hello HTTP/1.1\r\nHost: localhost\r\nContent-Length: abc\r\n\r\n`,
       );
-      expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+      expect(response).toBe("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
     },
   );
 
@@ -639,7 +639,7 @@ describe("HTTP Server - 요청 헤더 검증", () => {
       port,
       "GET /nope HTTP/1.1\r\nHost: localhost\r\nContent-Length: abc\r\n\r\n",
     );
-    expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+    expect(response).toBe("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
   });
 
   it.each(["POST", "PUT", "DELETE", "FOO"])(
@@ -651,7 +651,7 @@ describe("HTTP Server - 요청 헤더 검증", () => {
         port,
         `${method} /hello HTTP/1.1\r\nHost: localhost\r\nContent-Length: abc\r\n\r\n`,
       );
-      expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+      expect(response).toBe("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
     },
   );
 
@@ -678,7 +678,7 @@ describe("HTTP Server - 요청 헤더 검증", () => {
         port,
         `GET /hello HTTP/1.1\r\nHost: localhost\r\n${headers}\r\n\r\n`,
       );
-      expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+      expect(response).toBe("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
     },
   );
 
@@ -709,7 +709,7 @@ describe("HTTP Server - 요청 헤더 검증", () => {
       port,
       `GET /hello HTTP/1.1\r\nHost: localhost\r\n${headers}\r\n\r\n`,
     );
-    expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+    expect(response).toBe("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
   });
 
   it.each(["chunked", "Chunked", "CHUNKED"])(
@@ -735,7 +735,7 @@ describe("HTTP Server - 요청 헤더 검증", () => {
         port,
         `GET /hello HTTP/1.1\r\nHost: localhost\r\n${header}\r\n\r\n`,
       );
-      expect(response).toBe("HTTP/1.1 501 Not Implemented\r\n\r\n");
+      expect(response).toBe("HTTP/1.1 501 Not Implemented\r\nConnection: close\r\n\r\n");
     },
   );
 
@@ -748,7 +748,7 @@ describe("HTTP Server - 요청 헤더 검증", () => {
         port,
         `GET /hello HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: ${value}\r\n\r\n`,
       );
-      expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+      expect(response).toBe("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
     },
   );
 
@@ -761,7 +761,7 @@ describe("HTTP Server - 요청 헤더 검증", () => {
         port,
         `GET /hello HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: ${value}\r\n\r\n`,
       );
-      expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+      expect(response).toBe("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
     },
   );
 
@@ -775,7 +775,7 @@ describe("HTTP Server - 요청 헤더 검증", () => {
       port,
       `GET /hello HTTP/1.1\r\nHost: localhost\r\n${headers}\r\n\r\n`,
     );
-    expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+    expect(response).toBe("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
   });
 
   it.each(["chunked", "foo"])(
@@ -787,7 +787,7 @@ describe("HTTP Server - 요청 헤더 검증", () => {
         port,
         `GET /hello HTTP/1.0\r\nTransfer-Encoding: ${coding}\r\n\r\n`,
       );
-      expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+      expect(response).toBe("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
     },
   );
 
@@ -814,7 +814,7 @@ describe("HTTP Server - 요청 헤더 검증", () => {
         port,
         `GET /hello HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: ${value}\r\n\r\n`,
       );
-      expect(response).toBe("HTTP/1.1 501 Not Implemented\r\n\r\n");
+      expect(response).toBe("HTTP/1.1 501 Not Implemented\r\nConnection: close\r\n\r\n");
     },
   );
 
@@ -827,7 +827,7 @@ describe("HTTP Server - 요청 헤더 검증", () => {
         port,
         `GET /hello HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: ${value}\r\n\r\n`,
       );
-      expect(response).toBe("HTTP/1.1 501 Not Implemented\r\n\r\n");
+      expect(response).toBe("HTTP/1.1 501 Not Implemented\r\nConnection: close\r\n\r\n");
     },
   );
 
@@ -840,7 +840,7 @@ describe("HTTP Server - 요청 헤더 검증", () => {
         port,
         `GET /hello HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: ${value}\r\n\r\n`,
       );
-      expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+      expect(response).toBe("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
     },
   );
 
@@ -853,7 +853,7 @@ describe("HTTP Server - 요청 헤더 검증", () => {
         port,
         `GET /hello HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: ${value}\r\n\r\n`,
       );
-      expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+      expect(response).toBe("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
     },
   );
 
@@ -866,7 +866,7 @@ describe("HTTP Server - 요청 헤더 검증", () => {
         port,
         `GET /hello HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: ${value}\r\n\r\n`,
       );
-      expect(response).toBe("HTTP/1.1 501 Not Implemented\r\n\r\n");
+      expect(response).toBe("HTTP/1.1 501 Not Implemented\r\nConnection: close\r\n\r\n");
     },
   );
 
@@ -879,7 +879,7 @@ describe("HTTP Server - 요청 헤더 검증", () => {
         port,
         `GET /hello HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: ${value}\r\n\r\n`,
       );
-      expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+      expect(response).toBe("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
     },
   );
 
@@ -892,7 +892,7 @@ describe("HTTP Server - 요청 헤더 검증", () => {
         port,
         `GET /hello HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: ${value}\r\n\r\n`,
       );
-      expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+      expect(response).toBe("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
     },
   );
 
@@ -905,7 +905,7 @@ describe("HTTP Server - 요청 헤더 검증", () => {
         port,
         `GET /hello HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: ${value}\r\n\r\n`,
       );
-      expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+      expect(response).toBe("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
     },
   );
 
@@ -923,7 +923,7 @@ describe("HTTP Server - 요청 헤더 검증", () => {
         port,
         `GET /hello HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: ${value}\r\n\r\n`,
       );
-      expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+      expect(response).toBe("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
     },
   );
 
@@ -941,7 +941,7 @@ describe("HTTP Server - 요청 헤더 검증", () => {
         port,
         `GET /hello HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: ${value}\r\n\r\n`,
       );
-      expect(response).toBe("HTTP/1.1 501 Not Implemented\r\n\r\n");
+      expect(response).toBe("HTTP/1.1 501 Not Implemented\r\nConnection: close\r\n\r\n");
     },
   );
 
@@ -959,7 +959,7 @@ describe("HTTP Server - 요청 헤더 검증", () => {
       port,
       `GET /hello HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: ${value}\r\n\r\n`,
     );
-    expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+    expect(response).toBe("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
   });
 
   it.each([
@@ -976,7 +976,7 @@ describe("HTTP Server - 요청 헤더 검증", () => {
         port,
         `GET /hello HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: ${value}\r\n\r\n`,
       );
-      expect(response).toBe("HTTP/1.1 501 Not Implemented\r\n\r\n");
+      expect(response).toBe("HTTP/1.1 501 Not Implemented\r\nConnection: close\r\n\r\n");
     },
   );
 
@@ -995,7 +995,7 @@ describe("HTTP Server - 요청 헤더 검증", () => {
         port,
         `GET /hello HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: ${value}\r\n\r\n`,
       );
-      expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+      expect(response).toBe("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
     },
   );
 
@@ -1008,7 +1008,7 @@ describe("HTTP Server - 요청 헤더 검증", () => {
         port,
         `GET /hello HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: ${value}\r\n\r\n`,
       );
-      expect(response).toBe("HTTP/1.1 501 Not Implemented\r\n\r\n");
+      expect(response).toBe("HTTP/1.1 501 Not Implemented\r\nConnection: close\r\n\r\n");
     },
   );
 
@@ -1021,7 +1021,7 @@ describe("HTTP Server - 요청 헤더 검증", () => {
         port,
         `GET /hello HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: ${value}\r\n\r\n`,
       );
-      expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+      expect(response).toBe("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
     },
   );
 });
@@ -1119,7 +1119,7 @@ describe("HTTP Server - 요청 본문 읽기", () => {
         "POST /echo HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: chunked\r\n\r\n" +
           `${size}\r\nhello\r\n0\r\n\r\n`,
       );
-      expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+      expect(response).toBe("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
     },
   );
 
@@ -1133,7 +1133,7 @@ describe("HTTP Server - 요청 본문 읽기", () => {
         "POST /echo HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: chunked\r\n\r\n" +
           `5\r\n${data}0\r\n\r\n`,
       );
-      expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+      expect(response).toBe("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
     },
   );
 
@@ -1178,7 +1178,7 @@ describe("HTTP Server - 요청 본문 읽기", () => {
           `${line}\r\n` +
           "\r\n",
       );
-      expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+      expect(response).toBe("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
     },
   );
 
@@ -1208,7 +1208,7 @@ describe("HTTP Server - 요청 본문 읽기", () => {
           `${sizeLine}\r\nhello\r\n` +
           "0\r\n\r\n",
       );
-      expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+      expect(response).toBe("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
     },
   );
 
@@ -1222,7 +1222,7 @@ describe("HTTP Server - 요청 본문 읽기", () => {
         "POST /echo HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: chunked\r\n\r\n" +
           `${size}\r\nhello\r\n0\r\n\r\n`,
       );
-      expect(response).toBe("HTTP/1.1 400 Bad Request\r\n\r\n");
+      expect(response).toBe("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
     },
   );
 
@@ -1374,4 +1374,25 @@ describe("HTTP Server - 요청 본문 읽기", () => {
         "HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello",
     );
   });
+
+  it.each([
+    ["400", "GET /hello HTTP/1.1\r\n\r\n", "HTTP/1.1 400 Bad Request"], // Host 없음
+    ["501", "FOO /hello HTTP/1.1\r\nHost: localhost\r\n\r\n", "HTTP/1.1 501 Not Implemented"],
+    [
+      "505",
+      "GET /hello HTTP/2.0\r\nHost: localhost\r\n\r\n",
+      "HTTP/1.1 505 HTTP Version Not Supported",
+    ],
+  ])(
+    "%s 응답처럼 연결을 닫는 응답에는 Connection: close를 넣고 다음 요청에 응답하지 않는다",
+    async (_, request, statusLine) => {
+      await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+      const { port } = server?.address() as AddressInfo;
+      const { response } = await sendChunks(port, [
+        request,
+        "GET /hello HTTP/1.1\r\nHost: localhost\r\n\r\n",
+      ]);
+      expect(response).toBe(`${statusLine}\r\nConnection: close\r\n\r\n`);
+    },
+  );
 });

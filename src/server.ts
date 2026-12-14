@@ -181,7 +181,7 @@ const isValidParameters = (parameters: string[]) => {
 };
 
 const respondAndClose = (socket: net.Socket, statusLine: string) => {
-  socket.write(`${statusLine}\r\n\r\n`);
+  socket.write(`${statusLine}\r\nConnection: close\r\n\r\n`);
   socket.end();
 };
 
