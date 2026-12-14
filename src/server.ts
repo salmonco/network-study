@@ -302,13 +302,6 @@ const handleBuffer = (socket: net.Socket, buffer: Buffer): Buffer | undefined =>
     socket.end();
     return;
   }
-  if (isAllowedPath(path) && !isAllowedMethodPerPath(path, method)) {
-    socket.write(
-      `HTTP/1.1 405 Method Not Allowed\r\nAllow: ${allowedMethodPerPath[path].join(", ")}\r\n\r\n`,
-    );
-    socket.end();
-    return;
-  }
   const requestBody = buffer.subarray(headerEnd + 4);
   const contentLength = Number(contentLengthParts[0] ?? 0);
   if (requestBody.length < contentLength) {
@@ -384,6 +377,9 @@ const handleBuffer = (socket: net.Socket, buffer: Buffer): Buffer | undefined =>
   let responseBody: string | Buffer;
   if (!isAllowedPath(path)) {
     responseStatusLine = "HTTP/1.1 404 Not Found\r\n";
+    responseBody = "";
+  } else if (!isAllowedMethodPerPath(path, method)) {
+    responseStatusLine = `HTTP/1.1 405 Method Not Allowed\r\nAllow: ${allowedMethodPerPath[path].join(", ")}\r\n`;
     responseBody = "";
   } else if (path === "/echo") {
     responseBody = requestBodyBuffer;
