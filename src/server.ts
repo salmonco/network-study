@@ -309,11 +309,6 @@ const handleBuffer = (socket: net.Socket, buffer: Buffer): Buffer | undefined =>
     socket.end();
     return;
   }
-  if (path === undefined || !isAllowedPath(path)) {
-    socket.write("HTTP/1.1 404 Not Found\r\n\r\n");
-    socket.end();
-    return;
-  }
   const requestBody = buffer.subarray(headerEnd + 4);
   const contentLength = Number(contentLengthParts[0] ?? 0);
   if (requestBody.length < contentLength) {
@@ -385,12 +380,17 @@ const handleBuffer = (socket: net.Socket, buffer: Buffer): Buffer | undefined =>
     requestBodyBuffer = requestBody.subarray(0, contentLength);
     requestEnd = headerEnd + 4 + contentLength;
   }
-  socket.write("HTTP/1.1 200 OK\r\n");
-  const body = bodies[path];
-  let responseBody: string | Buffer = body;
-  if (path === "/echo") {
+  let responseStatusLine = "HTTP/1.1 200 OK\r\n";
+  let responseBody: string | Buffer;
+  if (!isAllowedPath(path)) {
+    responseStatusLine = "HTTP/1.1 404 Not Found\r\n";
+    responseBody = "";
+  } else if (path === "/echo") {
     responseBody = requestBodyBuffer;
+  } else {
+    responseBody = bodies[path];
   }
+  socket.write(responseStatusLine);
   const connectionFieldValues = headerList.flatMap((v) =>
     v?.name === "CONNECTION" ? [v.value] : [],
   );

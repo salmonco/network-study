@@ -61,7 +61,7 @@ describe("HTTP Server - 요청 헤더 검증", () => {
     await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
     const { port } = server?.address() as AddressInfo;
     const response = await sendRaw(port, "GET /nope HTTP/1.1\r\nHost: localhost\r\n\r\n");
-    expect(response).toBe("HTTP/1.1 404 Not Found\r\n\r\n");
+    expect(response).toBe("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n");
   });
 
   it.each(["/hi", "/abc", "/users/1", "/index.html"])(
@@ -70,7 +70,7 @@ describe("HTTP Server - 요청 헤더 검증", () => {
       await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
       const { port } = server?.address() as AddressInfo;
       const response = await sendRaw(port, `GET ${path} HTTP/1.1\r\nHost: localhost\r\n\r\n`);
-      expect(response).toBe("HTTP/1.1 404 Not Found\r\n\r\n");
+      expect(response).toBe("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n");
     },
   );
 
@@ -315,7 +315,7 @@ describe("HTTP Server - 요청 헤더 검증", () => {
         port,
         `GET ${requestTarget} HTTP/1.1\r\nHost: localhost\r\n\r\n`,
       );
-      expect(response).toBe("HTTP/1.1 404 Not Found\r\n\r\n");
+      expect(response).toBe("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n");
     },
   );
 
@@ -1343,5 +1343,18 @@ describe("HTTP Server - 요청 본문 읽기", () => {
       "GET /hello HTTP/1.0\r\nConnection: keep-alive, close\r\n\r\n",
     ]);
     expect(response).toBe("HTTP/1.1 200 OK\r\nContent-Length: 5\r\nConnection: close\r\n\r\nhello");
+  });
+
+  it("404 응답 뒤에도 연결을 닫지 않고 같은 연결의 다음 요청에 응답한다", async () => {
+    await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+    const { port } = server?.address() as AddressInfo;
+    const { response } = await sendChunks(port, [
+      "GET /nope HTTP/1.1\r\nHost: localhost\r\n\r\n",
+      "GET /hello HTTP/1.1\r\nHost: localhost\r\n\r\n",
+    ]);
+    expect(response).toBe(
+      "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n" +
+        "HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello",
+    );
   });
 });
