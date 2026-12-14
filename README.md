@@ -27,8 +27,8 @@
 | 마일스톤 | 내용 | 상태 |
 |---|---|---|
 | M1. 요청 헤드 검증 | 요청줄, 헤더 필드, Host, Content-Length, Transfer-Encoding 검증 | ✅ 완료 |
-| M2. 본문 읽기 | Content-Length 본문 읽기, chunked 디코딩 | ⬜ 다음 |
-| M3. 연결 유지 | keep-alive, `Connection: close`, 파이프라이닝 | ⬜ 종료 지점 |
+| M2. 본문 읽기 | Content-Length 본문 읽기, chunked 디코딩 | ✅ 완료 |
+| M3. 연결 유지 | keep-alive, `Connection: close`, 파이프라이닝 | ✅ 완료 (종료 지점) |
 | M4. 견고성 | 예: 타임아웃, 크기 제한(413, 414, 431), backpressure | ⬜ |
 
 ## 시작하기
